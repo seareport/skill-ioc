@@ -21,6 +21,7 @@ from ._constants import OBS_DIR
 
 
 if not META_CSV.exists():
+    META_CSV.parent.mkdir(parents=True, exist_ok=True)
     urllib.request.urlretrieve(META_URL, META_CSV)
 META = pd.read_csv(META_CSV, index_col=0)
 
@@ -38,18 +39,27 @@ def station_meta(station: str) -> pd.DataFrame:
     return META[META.ioc_code == split_station_id(station)[0]]
 
 
-def expand_stations(tokens: list[str]) -> list[str]:
+def read_stations_file(path: pathlib.Path) -> list[str]:
+    # .csv: the ``ioc_code`` column (meta.csv layout); otherwise whitespace-separated tokens, ``#`` comments
+    if path.suffix == ".csv":
+        return pd.read_csv(path, usecols=["ioc_code"]).ioc_code.dropna().astype(str).tolist()
+    return [tok for line in path.read_text().splitlines() for tok in line.split("#", 1)[0].split()]
+
+
+def expand_stations(tokens: list[str], warn_unknown: bool = True) -> list[str]:
     """Resolve tokens to ``<code>_<sensor>`` transformation ids in JSON_DIR.
 
     A token is either a full ``code_sensor`` id or a bare code, which expands to
     *every* sensor with a transformation (``beno`` -> ``beno_prs``, ``beno_rad``).
     Transformations flagged ``skip: true`` are excluded. The number of ids each
-    token expands to is printed; unknown tokens are warned about and skipped.
+    token expands to is printed; unknown tokens are skipped, with a warning each
+    when ``warn_unknown`` and as a single count otherwise.
     Order is preserved, duplicates removed.
     """
     import sys
 
     resolved: list[str] = []
+    unknown = 0
     for token in tokens:
         exact = JSON_DIR / f"{token}.json"
         matches = [exact] if exact.exists() else sorted(JSON_DIR.glob(f"{token}_*.json"))
@@ -57,8 +67,10 @@ def expand_stations(tokens: list[str]) -> list[str]:
         if not kept:
             if matches:
                 print(f"  ⚠ '{token}' flagged skip=true: skipped", file=sys.stderr)
-            else:
+            elif warn_unknown:
                 print(f"  ⚠ unknown station '{token}' (no transformation json): skipped", file=sys.stderr)
+            else:
+                unknown += 1
             continue
         if len(kept) < len(matches):
             dropped = ' '.join(m.stem for m in matches if m not in kept)
@@ -67,6 +79,8 @@ def expand_stations(tokens: list[str]) -> list[str]:
         for m in kept:
             if m.stem not in resolved:
                 resolved.append(m.stem)
+    if unknown:
+        print(f"{unknown} code(s) without a transformation json: skipped", file=sys.stderr)
     return resolved
 
 
@@ -76,21 +90,6 @@ def is_skipped_transformation(path: pathlib.Path) -> bool:
         return bool(json.loads(path.read_text()).get("skip"))
     except (OSError, json.JSONDecodeError):
         return False
-
-
-def default_stations() -> list[str]:
-    """All ``<code>_<sensor>`` ids with an obs parquet *and* an ioc_cleanup transformation.
-
-    Same-location stations with different sensors (e.g. ``beno_rad``/``beno_prs``)
-    are kept as separate entries. Transformations flagged ``skip: true`` are excluded.
-    """
-    import ioc_cleanup as C
-
-    transformed = {path.stem for path in C.get_transformation_paths()}
-    return sorted(
-        p.stem for p in JSON_DIR.glob("*.json")
-        if p.stem in transformed and not is_skipped_transformation(p)
-    )
 
 
 def available_models(station: str) -> list[str]:
@@ -147,14 +146,18 @@ def load_series(
     path: pathlib.Path, start: datetime, end: datetime, obs: bool = False
 ) -> pd.Series:
     if obs:
-        from spost._storm_obs import load_ioc_observation
+        import ioc_cleanup as C
 
-        ts = load_ioc_observation(path.stem, OBS_DIR)
+        code, sensor = split_station_id(path.stem)
+        if sensor is None:
+            raise ValueError(f"IOC station must include its sensor (code_sensor): {path.stem!r}")
+        ts = C._tools.demean_signal(C.clean(C.load_station(code, OBS_DIR), code, sensor))
+        ts.attrs["sensor"] = sensor
     else:
         ts = pd.read_parquet(path).iloc[:, 0]
     if ts.index.tz is not None:
         ts.index = ts.index.tz_localize(None)
-    return ts.loc[start:end]
+    return ts.sort_index().loc[start:end]
 
 
 def sim_on_obs(sim, obs):

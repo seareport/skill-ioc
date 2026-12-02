@@ -19,7 +19,7 @@ HTML_DIR = pathlib.Path("html")
 FES_DIR = pathlib.Path(".")
 FES_MODEL = "FES2022_extrapolated"
 FES_VARIABLE = "FES2022_extrapolated"
-META_CSV = pathlib.Path("meta.csv")
+META_CSV = pathlib.Path("data/meta.csv")
 META_URL = "https://zenodo.org/records/23241131/files/meta.csv"
 STORM_TRACKS_ARCHIVE = pathlib.Path("data/storm_tracks.zarr.zip")
 # per-storm SCHISM max elevation meshes: {name}_{model}.nc (legacy: {YYYYMMDD}_{sid}_{name}.nc)

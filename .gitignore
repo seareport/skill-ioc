@@ -22,3 +22,6 @@ max_elevation/
 # local session memory (pi harness)
 DECISIONS.md
 .harness/
+
+# shell scripts
+*.sh

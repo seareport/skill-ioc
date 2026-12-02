@@ -13,7 +13,6 @@ dependencies = [
     "seastats",
     "cyclopts",
     "pytmd",
-    "spost @ git+https://github.com/seareport/spost.git",
 ]
 
 [project.optional-dependencies]

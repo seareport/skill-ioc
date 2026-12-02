@@ -20,13 +20,14 @@ from ._constants import DEFAULT_SURGE_MODEL
 from ._constants import DEFAULT_WL_TYPE
 from ._constants import HTML_DIR
 from ._constants import HTML_URL_PREFIX
+from ._constants import META_CSV
 from ._constants import STATS_STORE
 
 
 def cli_assess(
     stations: Annotated[list[str], Parameter(consume_multiple=True)] = [],  # noqa: B006
     *,
-    stations_file: pathlib.Path | None = None,
+    stations_file: pathlib.Path = META_CSV,
     models: Annotated[list[str], Parameter(name=["--models", "-m"], consume_multiple=True)] = DEFAULT_MODELS,  # noqa: B006
     start: str = DEFAULT_START,
     end: str = DEFAULT_END,
@@ -49,9 +50,12 @@ def cli_assess(
         Station ids ``<ioc_code>_<sensor>`` as named in the obs folder, e.g.
         ``skill-ioc assess beno_rad beno_prs``; a bare code expands to *every*
         sensor with a transformation (``beno`` -> ``beno_prs``, ``beno_rad``).
-        Default: every obs-folder station that has an ioc_cleanup transformation.
+        When given, ``--stations-file`` is ignored.
     stations_file : Path
-        Text file with station codes (whitespace or newline separated, ``#`` comments).
+        Station codes to assess when no station is given: a ``.csv`` is read from its
+        ``ioc_code`` column (``meta.csv`` layout), any other file as whitespace or
+        newline separated codes with ``#`` comments. Codes without a transformation
+        are skipped.
     models : list[str]
         Model runs, read from ``data/models/<model>/IOC-<station>.parquet``.
     start, end : str
@@ -74,15 +78,13 @@ def cli_assess(
     from ._stats import save_stats
     from ._tidal import FULL
 
-    from ._utils import default_stations
     from ._utils import expand_stations
+    from ._utils import read_stations_file
 
-    tokens = list(stations)
-    if stations_file is not None:
-        for line in stations_file.read_text().splitlines():
-            tokens.extend(line.split("#", 1)[0].split())
-
-    todo = expand_stations(tokens) if tokens else default_stations()
+    if stations:
+        todo = expand_stations(list(stations))
+    else:
+        todo = expand_stations(read_stations_file(stations_file), warn_unknown=False)
     if not todo:
         print("no station to assess", file=sys.stderr)
         sys.exit(2)

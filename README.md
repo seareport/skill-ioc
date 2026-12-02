@@ -1,8 +1,8 @@
 # skill-ioc
 
-Tide/surge assessment against IOC tide gauges. `skill_ioc` is downstream of `spost`: observation
-loading/cleaning and harmonic decomposition are shared from `spost`, while model analysis, skill
-metrics, dashboards, and reporting remain here.
+Tide/surge assessment against IOC tide gauges: observations are cleaned with `ioc_cleanup` and
+decomposed into tide + surge with `detide`; model analysis, skill metrics, dashboards, and reporting
+live here.
 
 ## CLI reference
 
@@ -43,11 +43,14 @@ skipped; the exit code is 1 if any station failed.
 * `STATIONS, --stations, --empty-stations`: Station ids ``<ioc_code>_<sensor>`` as named in the obs folder, e.g.
     ``skill-ioc assess beno_rad beno_prs``; a bare code expands to *every*
     sensor with a transformation (``beno`` -> ``beno_prs``, ``beno_rad``).
-    Default: every obs-folder station that has an ioc_cleanup transformation. *[default: []]*
-* `--stations-file PATH`: Text file with station codes (whitespace or newline separated, ``#`` comments).
+    When given, ``--stations-file`` is ignored. *[default: []]*
+* `--stations-file PATH`: Station codes to assess when no station is given: a ``.csv`` is read from its
+    ``ioc_code`` column (``meta.csv`` layout), any other file as whitespace or
+    newline separated codes with ``#`` comments. Codes without a transformation
+    are skipped. *[default: data/meta.csv]*
 * `--models, -m STR..., --empty-models`: Model runs, read from ``data/models/<model>/IOC-<station>.parquet``. *[default: ['r1201-elev', 'r1205-elev']]*
-* `--start DATETIME`: *[default: 2020-01-08]*
-* `--end DATETIME`: *[default: 2021-03-31]*
+* `--start STR`: *[default: 2020-01-08]*
+* `--end STR`: *[default: 2021-03-31]*
 * `--html-dir PATH`: Output directory for the per-station HTML pages. *[default: html]*
 * `--stats-store PATH`: Zarr store upserted with each station's seastats + harmonic metrics. *[default: stats.zarr]*
 * `--average, --no-average`: Average obs and models over ``RESAMPLE`` bins (labelled at bin centre)

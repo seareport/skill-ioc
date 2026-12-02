@@ -31,9 +31,14 @@ FULL = NOAA_CONSTITUENTS  # detide.constants.NOAA == pytides2.constituent.noaa (
 
 
 def split_tide_surge_coefs(ts: pd.Series, constituents) -> tuple[pd.Series, pd.Series, Tide]:
-    from spost._storm_obs import split_tide_surge_coefs as split
+    from detide.detide import pytides_get_coefs
+    from detide.detide import pytides_surge
+    from detide.detide import resample
 
-    return split(ts, constituents, resample_minutes=RESAMPLE_DETIDE)
+    ts = ts.dropna()
+    coefs = pytides_get_coefs(resample(ts, RESAMPLE_DETIDE), constituents)
+    surge = pytides_surge(ts, coefs)
+    return ts - surge, surge, coefs
 
 
 def tide_constituents(tide: Tide) -> dict[str, dict[str, float]]:
