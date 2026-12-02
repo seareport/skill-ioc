@@ -1,0 +1,31 @@
+[project]
+name = "skill-ioc"
+version = "0.1.0"
+description = ""
+authors = [
+    {name = "tomsail",email = "saillour.thomas@gmail.com"}
+]
+readme = "README.md"
+requires-python = ">=3.13,<4"
+dependencies = [
+    "detide @ git+https://github.com/oceanmodeling/detide.git",
+    "ioc-cleanup @ git+https://github.com/oceanmodeling/ioc_cleanup.git",
+    "seastats",
+    "cyclopts",
+    "pytmd",
+    "spost @ git+https://github.com/seareport/spost.git",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+
+[project.scripts]
+skill-ioc = "skill_ioc.__main__:main"
+
+[tool.poetry]
+packages = [{include = "skill_ioc"}]
+
+[build-system]
+requires = ["poetry-core>=2.0.0,<3.0.0"]
+build-backend = "poetry.core.masonry.api"

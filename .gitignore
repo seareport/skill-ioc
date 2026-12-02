@@ -1,0 +1,24 @@
+# python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+.vscode/
+
+# local data & symlinked inputs
+data
+fes2022b
+transformations
+meta.csv
+
+# outputs
+*.zarr
+**.html
+html/
+html_avg/
+max_elevation/
+
+# local session memory (pi harness)
+DECISIONS.md
+.harness/

@@ -1,0 +1,169 @@
+# skill-ioc
+
+Tide/surge assessment against IOC tide gauges. `skill_ioc` is downstream of `spost`: observation
+loading/cleaning and harmonic decomposition are shared from `spost`, while model analysis, skill
+metrics, dashboards, and reporting remain here.
+
+## CLI reference
+
+Generated from the cyclopts app by `scripts/update_readme.py`; do not edit by hand.
+
+<!-- CLI:START -->
+
+### skill-ioc
+
+```console
+skill-ioc COMMAND
+```
+
+Tide/surge skill assessment against IOC tide gauges
+
+**Commands**:
+
+* [`assess`](#skill-ioc-assess): Assess stations against obs: write one HTML page each and upsert the stats store.
+* [`dashboard`](#skill-ioc-dashboard): Serve the interactive skill dashboard (map, boxplots, Taylor diagram) from the stats store.
+* [`page`](#skill-ioc-page): Build the HTML page of one station for a chosen set of models (no stats store update).
+
+#### skill-ioc assess
+
+```console
+skill-ioc assess [OPTIONS] [ARGS]
+```
+
+Assess stations against obs: write one HTML page each and upsert the stats store.
+
+Per station: decompose obs and every model into tide + surge (detide/pytides),
+overlay FES2022, draw amplitude/phase bar charts and seastats boxes, save
+``<html-dir>/<station>_tide_surge.html`` and upsert the station into the Zarr
+store read by ``skill-ioc dashboard``. A failing station is reported and
+skipped; the exit code is 1 if any station failed.
+
+**Parameters**:
+
+* `STATIONS, --stations, --empty-stations`: Station ids ``<ioc_code>_<sensor>`` as named in the obs folder, e.g.
+    ``skill-ioc assess beno_rad beno_prs``; a bare code expands to *every*
+    sensor with a transformation (``beno`` -> ``beno_prs``, ``beno_rad``).
+    Default: every obs-folder station that has an ioc_cleanup transformation. *[default: []]*
+* `--stations-file PATH`: Text file with station codes (whitespace or newline separated, ``#`` comments).
+* `--models, -m STR..., --empty-models`: Model runs, read from ``data/models/<model>/IOC-<station>.parquet``. *[default: ['r1201-elev', 'r1205-elev']]*
+* `--start DATETIME`: *[default: 2020-01-08]*
+* `--end DATETIME`: *[default: 2021-03-31]*
+* `--html-dir PATH`: Output directory for the per-station HTML pages. *[default: html]*
+* `--stats-store PATH`: Zarr store upserted with each station's seastats + harmonic metrics. *[default: stats.zarr]*
+* `--average, --no-average`: Average obs and models over ``RESAMPLE`` bins (labelled at bin centre)
+    before the analysis. *[default: False]*
+
+#### skill-ioc page
+
+```console
+skill-ioc page [OPTIONS] STATION
+```
+
+Build the HTML page of one station for a chosen set of models (no stats store update).
+
+Same figure as ``skill-ioc assess``; the file is named after the station, models and
+window so it never overwrites the ``assess`` pages. This is what the dashboard
+runs when a map point is confirmed. The last line printed is the output path.
+
+**Parameters**:
+
+* `STATION, --station`: Station id ``<ioc_code>_<sensor>``, e.g. ``beno_rad``. **[required]**
+* `--models, -m STR..., --empty-models`: Model runs, read from ``data/models/<model>/IOC-<code>.parquet``. *[default: ['r1201-elev', 'r1205-elev']]*
+* `--start STR`: *[default: 2020-01-08]*
+* `--end STR`: *[default: 2021-03-31]*
+* `--html-dir PATH`: Output directory. *[default: html]*
+
+#### skill-ioc dashboard
+
+```console
+skill-ioc dashboard [OPTIONS]
+```
+
+Serve the interactive skill dashboard (map, boxplots, Taylor diagram) from the stats store.
+
+The Storm events tab adds a surge-threshold storm selector, track/station map,
+stored peak scatters and a station-click TWL plot.
+Its map and time-series axes are independent of the other tabs.
+
+Water level and model switch all three plots; the map metric changes the map
+only, the boxplot metrics change the boxplots only, and the Taylor colouring
+changes the Taylor diagram only.
+
+Clicking a station on the map opens a dialog to pick the models; confirming
+builds that station's time-series page (like ``skill-ioc page``) in a subprocess
+and returns its URL. Pages are written to ``--html-dir`` and served under
+``/html/``.
+
+The server has no authentication, and anyone who can reach it can trigger page
+builds (CPU heavy). It binds to localhost by default; only change ``--address``
+on a network you trust.
+
+**Parameters**:
+
+* `--stats-store PATH`: Zarr store written by ``skill-ioc assess``. *[default: stats.zarr]*
+* `--wl-type STR`: Initial water level: ``twl``, ``tide`` or ``surge``. *[default: tide]*
+* `--model STR`: Initial model / source (falls back to the first available one). *[default: r1201]*
+* `--start STR`: *[default: 2020-01-08]*
+* `--end STR`: *[default: 2021-03-31]*
+* `--html-dir PATH`: Where on-demand pages are written (and served from, under ``/html/``). *[default: html]*
+* `--surge-model STR`: Initial model of the storm-surge tabs; a widget per tab lets you switch
+    between all models with surge extremes in the store (e.g. ``r1201-elev``,
+    ``r1205-elev``). *[default: r1201-elev]*
+* `--address STR`: Interface to bind. *[default: localhost]*
+* `--port INT`: Port to serve on. *[default: 5006]*
+* `--show, --no-show`: Open a browser tab. Use ``--no-show`` on a remote machine. *[default: True]*
+* `--allow-websocket-origin STR..., --empty-allow-websocket-origin`: Extra ``host:port`` origins allowed to connect (e.g. when behind a proxy). *[default: []]*
+
+<!-- CLI:END -->
+
+## Layout
+
+```
+skill_ioc/
+├── __main__.py           # cyclopts entry point: assess / page / dashboard commands
+├── _cli.py               # command implementations
+├── _constants.py         # paths, default models/window, thresholds
+├── _plot.py              # per-station tide/surge HTML figure
+├── _tidal.py             # harmonic analysis (detide), FES2022 reference, tidal metrics
+├── _stats.py             # seastats metrics, surge extremes, Zarr stats store I/O
+├── _dashboards.py        # panel dashboard: map, boxplots, Taylor diagram, Storm events tab
+├── _pages.py             # on-demand station pages built in subprocesses (from the dashboard)
+├── _storm_selection.py   # StormCatalogue: storms ↔ nearby stations ↔ stored extremes
+├── _storm_tracks.py      # storm track loading, station–track distances
+├── _taylor.py            # Taylor diagram
+└── _utils.py             # station id expansion, page naming
+tests/
+```
+
+Local inputs and outputs are not tracked (see `.gitignore`):
+
+```
+data/                   # symlink: obs/, models/<model>/IOC-<station>.parquet, storm_tracks.zarr.zip
+transformations/        # symlink: ioc_cleanup transformations
+fes2022b/               # symlink: FES2022 tidal atlas
+html/, html_avg/        # per-station pages written by `assess`
+max_elevation/          # spost storm-max meshes + summary.csv
+stats*.zarr             # stats stores read by `dashboard`
+```
+
+## Storm maximum-elevation extraction
+
+Select storms and extract SCHISM maximum elevation directly with `spost`; no `stats.zarr` input is
+required:
+
+```bash
+spost extract storm-max \
+    --input-path r1200/r1205/runs \
+    --obs-path data/obs \
+    --tracks data/storm_tracks.zarr.zip \
+    --threshold 1.0 \
+    --output-dir max_elevation
+```
+
+`spost` cleans and detides the IOC observations, applies the threshold only to observed surge, and
+writes `storms.txt`, one cropped `{storm}_{model}.nc` per storm, and `summary.csv`. Use `--dry-run`
+to inspect the selection and extraction windows without computing elevations.
+
+The downstream Storm events dashboard can still use model-aware stored extremes for analysis. It
+locates maximum-elevation meshes by storm SID and model version in `summary.csv`, with legacy
+filename matching as a fallback.
