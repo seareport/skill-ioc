@@ -38,6 +38,13 @@ overlay FES2022, draw amplitude/phase bar charts and seastats boxes, save
 store read by ``skill-ioc dashboard``. A failing station is reported and
 skipped; the exit code is 1 if any station failed.
 
+For every observed surge POT peak, the store also contains observed/model TWL at
+that timestamp and their independent TWL maxima within +/-12 hours. The maximum
+timestamps and their offsets from the observed surge peak are stored as
+``extreme_twl_time_*`` and ``extreme_twl_tdiff_*`` (hours); the coincident values
+use ``extreme_twl_at_surge_*`` and the local maxima use ``extreme_twl_observed``
+and ``extreme_twl_model``.
+
 **Parameters**:
 
 * `STATIONS, --stations, --empty-stations`: Station ids ``<ioc_code>_<sensor>`` as named in the obs folder, e.g.
@@ -88,7 +95,7 @@ skill-ioc dashboard [OPTIONS]
 Serve the interactive skill dashboard (map, boxplots, Taylor diagram) from the stats store.
 
 The Storm events tab adds a surge-threshold storm selector, track/station map,
-stored peak scatters and a station-click TWL plot.
+a stored TWL-maximum scatter and a station-click TWL plot.
 Its map and time-series axes are independent of the other tabs.
 
 Water level and model switch all three plots; the map metric changes the map
@@ -132,7 +139,7 @@ skill_ioc/
 ├── _constants.py         # paths, default models/window, thresholds
 ├── _plot.py              # per-station tide/surge HTML figure
 ├── _tidal.py             # harmonic analysis (detide), FES2022 reference, tidal metrics
-├── _stats.py             # seastats metrics, surge extremes, Zarr stats store I/O
+├── _stats.py             # seastats metrics, surge/TWL extremes, Zarr stats store I/O
 ├── _dashboards.py        # panel dashboard: map, boxplots, Taylor diagram, Storm events tab
 ├── _pages.py             # on-demand station pages built in subprocesses (from the dashboard)
 ├── _storm_selection.py   # StormCatalogue: storms ↔ nearby stations ↔ stored extremes

@@ -167,8 +167,10 @@ class StormCatalogue:
             events = self.events if wl_type == "surge" else self.twl_events
             storm = self.storm(storm_idx)
             nearby = self.nearby(storm_idx)
+            time_column = "time" if wl_type == "surge" else "surge_time"
             selected = events[
-                events.station.isin(nearby.station) & events.time.between(storm.start, storm.end)
+                events.station.isin(nearby.station)
+                & events[time_column].between(storm.start, storm.end)
             ].copy()
             if not selected.empty:
                 selected = selected.loc[selected.groupby("station")["observed"].idxmax()]
@@ -206,30 +208,54 @@ class StormCatalogue:
         return pd.DataFrame(records, columns=columns)
 
     def _load_twl_events(self) -> pd.DataFrame:
-        columns = ["station", "ioc_code", "location", "country", "time", "observed", "model", "error"]
+        columns = [
+            "station", "ioc_code", "location", "country", "time", "time_model", "surge_time",
+            "observed", "model", "error", "abs_error", "at_surge_observed", "at_surge_model",
+            "tdiff_observed", "tdiff_model",
+        ]
         generic = "wl_type" in self.ds["extreme_observed"].dims
         if generic:
             names = {
                 "observed": "extreme_observed", "model": "extreme_model",
                 "time": "extreme_time_observed",
             }
-            selected = self.ds[list(names.values())].sel(source=self.model, wl_type="twl")
+            auxiliary = {}
         else:
             names = {
                 "observed": "extreme_twl_observed", "model": "extreme_twl_model",
                 "time": "extreme_twl_time_observed",
             }
-            if not set(names.values()).issubset(self.ds.data_vars):
-                return pd.DataFrame(columns=columns)
-            selected = self.ds[list(names.values())].sel(source=self.model)
+            auxiliary = {
+                "time_model": "extreme_twl_time_model",
+                "surge_time": "extreme_time_observed",
+                "at_surge_observed": "extreme_twl_at_surge_observed",
+                "at_surge_model": "extreme_twl_at_surge_model",
+                "tdiff_observed": "extreme_twl_tdiff_observed",
+                "tdiff_model": "extreme_twl_tdiff_model",
+            }
+        if not set(names.values()).issubset(self.ds.data_vars):
+            return pd.DataFrame(columns=columns)
+        auxiliary = {k: v for k, v in auxiliary.items() if v in self.ds.data_vars}
+        variables = {**names, **auxiliary}
+        selection = {"source": self.model, **({"wl_type": "twl"} if generic else {})}
+        selected = self.ds[list(variables.values())].sel(**selection)
         events = selected.to_dataframe().reset_index()
         events = events.dropna(subset=list(names.values())).rename(
-            columns={source: target for target, source in names.items()},
+            columns={source: target for target, source in variables.items()},
         )
         if events.empty:
             return pd.DataFrame(columns=columns)
         events["ioc_code"] = events.station.str.split("_").str[0]
         events["error"] = events.model - events.observed
+        events["abs_error"] = events.error.abs()
+        if "surge_time" not in events:
+            events["surge_time"] = events["time"]
+        for column in ("time_model",):
+            if column not in events:
+                events[column] = pd.NaT
+        for column in ("at_surge_observed", "at_surge_model", "tdiff_observed", "tdiff_model"):
+            if column not in events:
+                events[column] = np.nan
         return events[columns].reset_index(drop=True)
 
 

@@ -13,7 +13,7 @@ storm model (Select)        all plots of its storm-surge tab (data redraw via
                             hv streams; the layout itself is never rebuilt)
 surge values (Select)       all plots + event table in both storm-surge tabs;
                             the two visible controls stay synchronised
-storm event (Select)        its track map + both peak scatter plots
+storm event (Select)        its track map + TWL-maximum scatter plot
 surge threshold + Apply     storm options
 max water level (Checkbox)  storm track map only (SCHISM max elevation mesh)
 ==========================  =================================================
@@ -1030,7 +1030,6 @@ class StormEventsDashboard:
         self.map_selector = StationMapSelector(
             self._show_station, viewport=storm_range, source=storm_map,
         )
-        surge_scatter = hv.DynamicMap(self._surge_scatter_view, streams=[storm_stream])
         twl_scatter = hv.DynamicMap(self._twl_scatter_view, streams=[storm_stream])
         self.dashboard = pn.Column(
             pn.Row(
@@ -1045,11 +1044,10 @@ class StormEventsDashboard:
                 pn.pane.HoloViews(storm_map, margin=0, linked_axes=False),
                 pn.Column(
                     self.timeseries_pane,
-                    pn.pane.HoloViews(surge_scatter, margin=0, linked_axes=False),
+                    pn.pane.HoloViews(twl_scatter, margin=0, linked_axes=False),
                     margin=0,
                 ),
             ),
-            pn.pane.HoloViews(twl_scatter, margin=0, linked_axes=False),
         )
 
     def _default_storm(self, options: dict[str, int]) -> int:
@@ -1166,9 +1164,31 @@ class StormEventsDashboard:
                     color="tidal_range", cmap=STORM_TIDAL_RANGE_CMAP, colorbar=True,
                     clim=(0, color_max if color_max > 0 else 1), line_color="black", line_width=0.5,
                 )
+        else:
+            vdims.extend([
+                "time_model", "surge_time", "at_surge_observed", "at_surge_model",
+                "tdiff_observed", "tdiff_model",
+            ])
+            hover_tooltips[2] = ("obs TWL max time", "@time{%Y-%m-%d %H:%M}")
+            hover_tooltips.extend([
+                ("model TWL max time", "@time_model{%Y-%m-%d %H:%M}"),
+                ("observed surge peak", "@surge_time{%Y-%m-%d %H:%M}"),
+                ("obs TWL at surge peak", "@at_surge_observed{0.000} m"),
+                ("model TWL at surge peak", "@at_surge_model{0.000} m"),
+                ("obs TWL max - surge peak", "@tdiff_observed{0.00} h"),
+                ("model TWL max - surge peak", "@tdiff_model{0.00} h"),
+            ])
+            point_opts["hover_formatters"].update({
+                "@time_model": "datetime", "@surge_time": "datetime",
+            })
         points = hv.Points(events, kdims=[observed, model], vdims=vdims).opts(**point_opts)
+        title = (
+            f"{label} peaks, max observed per station ({len(events)} stations)"
+            if wl_type == "surge" else
+            f"TWL maxima near observed surge peaks, max observed per station ({len(events)} stations)"
+        )
         options = dict(
-            title=f"{label} peaks, max observed per station ({len(events)} stations)",
+            title=title,
             show_grid=True, **STORM_SCATTER_SIZE, framewise=True,
             tools=["pan", "wheel_zoom", "box_zoom", "reset"], active_tools=["wheel_zoom"],
         )
@@ -1198,9 +1218,6 @@ class StormEventsDashboard:
                 axis_range.start, axis_range.end = bounds
                 axis_range.reset_start, axis_range.reset_end = bounds
         return reframe
-
-    def _surge_scatter_view(self, storm_idx: int):
-        return self._scatter(self._storm_peaks(storm_idx), "surge")
 
     def _twl_scatter_view(self, storm_idx: int):
         if self.twl_events.empty:

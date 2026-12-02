@@ -46,6 +46,13 @@ def cli_assess(
     store read by ``skill-ioc dashboard``. A failing station is reported and
     skipped; the exit code is 1 if any station failed.
 
+    For every observed surge POT peak, the store also contains observed/model TWL at
+    that timestamp and their independent TWL maxima within +/-12 hours. The maximum
+    timestamps and their offsets from the observed surge peak are stored as
+    ``extreme_twl_time_*`` and ``extreme_twl_tdiff_*`` (hours); the coincident values
+    use ``extreme_twl_at_surge_*`` and the local maxima use ``extreme_twl_observed``
+    and ``extreme_twl_model``.
+
     Parameters
     ----------
     stations : list[str]
@@ -176,7 +183,7 @@ def cli_dashboard(
     Serve the interactive skill dashboard (map, boxplots, Taylor diagram) from the stats store.
 
     The Storm events tab adds a surge-threshold storm selector, track/station map,
-    stored peak scatters and a station-click TWL plot.
+    a stored TWL-maximum scatter and a station-click TWL plot.
     Its map and time-series axes are independent of the other tabs.
 
     Water level and model switch all three plots; the map metric changes the map

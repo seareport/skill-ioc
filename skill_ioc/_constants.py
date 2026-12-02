@@ -87,6 +87,7 @@ QUANTILES = (0.0, 0.90, 0.95, 0.99)
 CLUSTER = 72  # hours, POT declustering window
 SURGE_EXTREME_QUANTILE = 0.95
 SURGE_EXTREME_CLUSTER = 24  # hours; notebook dashboard event matching
+TWL_EXTREME_WINDOW = 12  # hours either side of the observed surge peak
 WL_TYPES = ("twl", "tide", "surge")
 # Columns taylor.taylor_diagram() reads: radial/angular position + hover fields
 TAYLOR_METRICS = ("cc", "sim_std", "obs_std", "rmsd", "urmsd")

@@ -19,6 +19,7 @@ from ._constants import TAYLOR_METRICS
 from ._constants import TIDAL_FOCUS_CONSTITUENTS
 from ._constants import TIDAL_METRICS
 from ._constants import TIDAL_SUMMED_CONSTITUENTS
+from ._constants import TWL_EXTREME_WINDOW
 from ._constants import WL_TYPES
 from ._utils import META
 from ._utils import assign_oceans
@@ -60,17 +61,69 @@ def compute_ts_stats(
     return pd.DataFrame(cols)
 
 
+TWL_EXTREME_COLUMNS = [
+    "twl_at_surge_observed", "twl_at_surge_model", "twl_observed", "twl_model",
+    "twl_time_observed", "twl_time_model", "twl_error", "twl_abs_error",
+    "twl_tdiff_observed", "twl_tdiff_model",
+]
+
+
+def _window_max(series: pd.Series, time: pd.Timestamp, hours: int) -> tuple[float, pd.Timestamp]:
+    window = series.loc[time - pd.Timedelta(hours=hours):time + pd.Timedelta(hours=hours)].dropna()
+    if window.empty:
+        return np.nan, pd.NaT
+    peak_time = window.idxmax()
+    return float(window.loc[peak_time]), peak_time
+
+
+def _add_twl_extremes(
+    matched: pd.DataFrame,
+    obs: pd.Series | None,
+    sim: pd.Series | None,
+    window_hours: int,
+) -> pd.DataFrame:
+    for column in TWL_EXTREME_COLUMNS:
+        matched[column] = pd.NaT if column.startswith("twl_time") else np.nan
+    if obs is None or sim is None:
+        return matched
+
+    obs = obs.dropna()
+    sim = sim.dropna()
+    times = pd.DatetimeIndex(matched["time_observed"])
+    matched["twl_at_surge_observed"] = obs.reindex(times).to_numpy(dtype=float)
+    if not obs.empty and not sim.empty:
+        sim_at_obs, _ = sim_on_obs(sim, obs)
+        matched["twl_at_surge_model"] = sim_at_obs.reindex(times).to_numpy(dtype=float)
+
+    for idx, time in matched["time_observed"].items():
+        if pd.isna(time):
+            continue
+        obs_peak, obs_time = _window_max(obs, time, window_hours)
+        sim_peak, sim_time = _window_max(sim, time, window_hours)
+        matched.loc[idx, ["twl_observed", "twl_time_observed"]] = [obs_peak, obs_time]
+        matched.loc[idx, ["twl_model", "twl_time_model"]] = [sim_peak, sim_time]
+
+    matched["twl_error"] = matched["twl_model"] - matched["twl_observed"]
+    matched["twl_abs_error"] = matched["twl_error"].abs()
+    for source in ("observed", "model"):
+        offset = matched[f"twl_time_{source}"] - matched["time_observed"]
+        matched[f"twl_tdiff_{source}"] = offset.dt.total_seconds() / 3600
+    return matched
+
+
 def compute_surge_extremes(
     station: str,
     series: dict[str, dict[str, pd.Series]],
     quantile: float = SURGE_EXTREME_QUANTILE,
     cluster: int = SURGE_EXTREME_CLUSTER,
+    twl_window: int = TWL_EXTREME_WINDOW,
 ) -> pd.DataFrame:
     sources = series.get("surge", {})
+    twl_sources = series.get("twl", {})
     obs = sources.get("obs")
     columns = [
         "station", "source", "observed", "model", "time_observed", "time_model",
-        "error", "abs_error", "abs_error_norm", "tdiff",
+        "error", "abs_error", "abs_error_norm", "tdiff", *TWL_EXTREME_COLUMNS,
     ]
     if obs is None:
         return pd.DataFrame(columns=columns)
@@ -87,6 +140,9 @@ def compute_surge_extremes(
         matched = matched.reset_index().rename(columns={
             "time observed": "time_observed", "time model": "time_model",
         })
+        matched = _add_twl_extremes(
+            matched, twl_sources.get("obs"), twl_sources.get(source), twl_window,
+        )
         matched.insert(0, "source", source)
         matched.insert(0, "station", station)
         frames.append(matched[columns])
@@ -241,6 +297,16 @@ def add_surge_extremes(ds: xr.Dataset, extremes: pd.DataFrame) -> xr.Dataset:
         "abs_error": "extreme_abs_error",
         "abs_error_norm": "extreme_abs_error_norm",
         "tdiff": "extreme_tdiff",
+        "twl_at_surge_observed": "extreme_twl_at_surge_observed",
+        "twl_at_surge_model": "extreme_twl_at_surge_model",
+        "twl_observed": "extreme_twl_observed",
+        "twl_model": "extreme_twl_model",
+        "twl_time_observed": "extreme_twl_time_observed",
+        "twl_time_model": "extreme_twl_time_model",
+        "twl_error": "extreme_twl_error",
+        "twl_abs_error": "extreme_twl_abs_error",
+        "twl_tdiff_observed": "extreme_twl_tdiff_observed",
+        "twl_tdiff_model": "extreme_twl_tdiff_model",
     }
     event = event.rename(columns=variables)
     idx = ["station", "source", "surge_event"]
@@ -252,9 +318,42 @@ def add_surge_extremes(ds: xr.Dataset, extremes: pd.DataFrame) -> xr.Dataset:
     ds["extreme_abs_error"].attrs.update(units="m", long_name="absolute surge peak error")
     ds["extreme_abs_error_norm"].attrs.update(long_name="absolute surge peak error divided by observed magnitude")
     ds["extreme_tdiff"].attrs.update(units="h", long_name="model peak time minus observed peak time")
+    ds["extreme_twl_at_surge_observed"].attrs.update(
+        units="m", long_name="observed total water level at the observed surge peak",
+    )
+    ds["extreme_twl_at_surge_model"].attrs.update(
+        units="m", long_name="model total water level interpolated to the observed surge peak",
+    )
+    ds["extreme_twl_observed"].attrs.update(
+        units="m", long_name="observed total water level maximum near the observed surge peak",
+    )
+    ds["extreme_twl_model"].attrs.update(
+        units="m", long_name="model total water level maximum near the observed surge peak",
+    )
+    ds["extreme_twl_error"].attrs.update(
+        units="m", long_name="model minus observed total water level maximum",
+    )
+    ds["extreme_twl_abs_error"].attrs.update(
+        units="m", long_name="absolute total water level maximum error",
+    )
+    ds["extreme_twl_tdiff_observed"].attrs.update(
+        units="h", long_name="observed total water level maximum time minus observed surge peak time",
+    )
+    ds["extreme_twl_tdiff_model"].attrs.update(
+        units="h", long_name="model total water level maximum time minus observed surge peak time",
+    )
     ds.attrs["surge_extreme_quantile"] = SURGE_EXTREME_QUANTILE
     ds.attrs["surge_extreme_cluster_hours"] = SURGE_EXTREME_CLUSTER
     ds.attrs["surge_extreme_definition"] = "seastats.match_extremes on unaligned surge series"
+    ds.attrs["twl_extreme_window_hours"] = TWL_EXTREME_WINDOW
+    ds.attrs["twl_extreme_definition"] = (
+        "independent observed/model total water level maxima within +/-12 hours "
+        "of the observed surge peak"
+    )
+    ds.attrs["twl_at_surge_definition"] = (
+        "observed total water level and model total water level linearly interpolated "
+        "to the observed surge-peak time, without extrapolation"
+    )
     return ds
 
 
@@ -375,6 +474,16 @@ def save_stats(
         ds.attrs["surge_extreme_quantile"] = SURGE_EXTREME_QUANTILE
         ds.attrs["surge_extreme_cluster_hours"] = SURGE_EXTREME_CLUSTER
         ds.attrs["surge_extreme_definition"] = "seastats.match_extremes on unaligned surge series"
+    if "extreme_twl_observed" in ds:
+        ds.attrs["twl_extreme_window_hours"] = TWL_EXTREME_WINDOW
+        ds.attrs["twl_extreme_definition"] = (
+            "independent observed/model total water level maxima within +/-12 hours "
+            "of the observed surge peak"
+        )
+        ds.attrs["twl_at_surge_definition"] = (
+            "observed total water level and model total water level linearly interpolated "
+            "to the observed surge-peak time, without extrapolation"
+        )
     store.parent.mkdir(parents=True, exist_ok=True)
     ds.to_zarr(store, mode="w", consolidated=False)
     return store
