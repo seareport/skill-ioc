@@ -147,7 +147,10 @@ SURGE_DIM_LABELS = dict(
 )
 SURGE_COLOR_OPTS = dict(cmap="rainbow4", logz=True)
 STORM_COLOR_OPTS = dict(cmap="rainbow4", logz=False)
-STORM_MAP_SIZE = dict(frame_width=1150, frame_height=750)
+STORM_MAP_SIZE = dict(frame_width=1000, frame_height=780)
+# right-hand column of the Storm events tab, stacked to match the map height
+STORM_TS_SIZE = dict(frame_width=600, frame_height=330)
+STORM_SCATTER_SIZE = dict(frame_width=420, frame_height=330)
 MAX_ELEVATION_CMAP = "rainbow4"
 MAX_ELEVATION_OPTS = dict(
     cmap=MAX_ELEVATION_CMAP, cnorm="eq_hist", alpha=0.85, colorbar=True, colorbar_position="bottom",

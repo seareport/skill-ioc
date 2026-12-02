@@ -5,7 +5,6 @@ Heavy imports are done inside the command bodies so ``--help`` stays fast
 """
 from __future__ import annotations
 
-import datetime
 import pathlib
 import sys
 from typing import Annotated
@@ -29,8 +28,8 @@ def cli_assess(
     *,
     stations_file: pathlib.Path | None = None,
     models: Annotated[list[str], Parameter(name=["--models", "-m"], consume_multiple=True)] = DEFAULT_MODELS,  # noqa: B006
-    start: datetime = DEFAULT_START,
-    end: datetime = DEFAULT_END,
+    start: str = DEFAULT_START,
+    end: str = DEFAULT_END,
     html_dir: pathlib.Path = HTML_DIR,
     stats_store: pathlib.Path = STATS_STORE,
     average: bool = False,

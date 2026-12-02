@@ -56,6 +56,8 @@ from ._constants import HEADER_BACKGROUND
 from ._constants import SURGE_BORDER as BORDER
 from ._constants import STORM_COLOR_OPTS
 from ._constants import STORM_MAP_SIZE
+from ._constants import STORM_SCATTER_SIZE
+from ._constants import STORM_TS_SIZE
 from ._constants import SURGE_COLOR_OPTS
 from ._constants import SURGE_DIM_LABELS
 from ._constants import SURGE_ERROR_LABEL as ERROR_LABEL
@@ -1034,10 +1036,13 @@ class StormEventsDashboard:
                 "*Tracks are clipped to the obs/model coverage. Click a nearby station to show its TWL time series.*",
                 margin=(0, 10),
             ),
-            pn.pane.HoloViews(storm_map, margin=0, linked_axes=False),
             pn.Row(
-                self.timeseries_pane,
-                pn.pane.HoloViews(surge_scatter, margin=0, linked_axes=False),
+                pn.pane.HoloViews(storm_map, margin=0, linked_axes=False),
+                pn.Column(
+                    self.timeseries_pane,
+                    pn.pane.HoloViews(surge_scatter, margin=0, linked_axes=False),
+                    margin=0,
+                ),
             ),
             pn.pane.HoloViews(twl_scatter, margin=0, linked_axes=False),
         )
@@ -1158,7 +1163,7 @@ class StormEventsDashboard:
                 f"{label} storm peaks (max observed per station) - "
                 f"{self._storm_label(storm)} ({len(events)} stations)"
             ),
-            show_grid=True, frame_width=550, frame_height=400, framewise=True,
+            show_grid=True, **STORM_SCATTER_SIZE, framewise=True,
             tools=["pan", "wheel_zoom", "box_zoom", "reset"], active_tools=["wheel_zoom"],
         )
         one_to_one = hv.Slope(1, 0).opts(**SURGE_OPTS["reference"])
@@ -1216,7 +1221,7 @@ class StormEventsDashboard:
         return hv.Curve(frame, kdims="time", vdims="value").opts(
             title="Click a station on the storm map",
             xlabel="Time", ylabel="TWL (m)", xlim=(start, end),
-            frame_width=650, frame_height=450, show_grid=True,
+            **STORM_TS_SIZE, show_grid=True,
             hooks=[self._time_bounds_hook(start, end)],
         )
 
@@ -1254,7 +1259,7 @@ class StormEventsDashboard:
             self.timeseries_pane.object = hv.Overlay(curves).opts(
                 title=f"{location} ({station}) - TWL - {self._storm_label(self._storm(storm_idx))}",
                 xlabel="Time", ylabel="TWL (m)", xlim=(start, end),
-                frame_width=650, frame_height=450, show_grid=True,
+                **STORM_TS_SIZE, show_grid=True,
                 legend_position="top_left", tools=["pan", "wheel_zoom", "hover"],
                 hooks=[self._time_bounds_hook(start, end)],
             )
