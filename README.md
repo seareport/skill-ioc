@@ -55,6 +55,8 @@ skipped; the exit code is 1 if any station failed.
 * `--stats-store PATH`: Zarr store upserted with each station's seastats + harmonic metrics. *[default: stats.zarr]*
 * `--average, --no-average`: Average obs and models over ``RESAMPLE`` bins (labelled at bin centre)
     before the analysis. *[default: False]*
+* `--fes-dir PATH`: Directory pyTMD resolves FES2022 against: it must hold
+    ``fes2022b/ocean_tide_extrapolated/*_fes2022.nc``. FES is skipped if not found. *[default: .]*
 
 #### skill-ioc page
 
@@ -75,6 +77,7 @@ runs when a map point is confirmed. The last line printed is the output path.
 * `--start STR`: *[default: 2020-01-08]*
 * `--end STR`: *[default: 2021-03-31]*
 * `--html-dir PATH`: Output directory. *[default: html]*
+* `--fes-dir PATH`: Directory holding ``fes2022b/ocean_tide_extrapolated/*_fes2022.nc``. *[default: .]*
 
 #### skill-ioc dashboard
 
@@ -109,6 +112,7 @@ on a network you trust.
 * `--start STR`: *[default: 2020-01-08]*
 * `--end STR`: *[default: 2021-03-31]*
 * `--html-dir PATH`: Where on-demand pages are written (and served from, under ``/html/``). *[default: html]*
+* `--fes-dir PATH`: FES2022 directory passed to the on-demand page builds (see ``assess``). *[default: .]*
 * `--surge-model STR`: Initial model of the storm-surge tabs; a widget per tab lets you switch
     between all models with surge extremes in the store (e.g. ``r1201-elev``,
     ``r1205-elev``). *[default: r1201-elev]*

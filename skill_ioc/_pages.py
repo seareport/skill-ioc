@@ -16,6 +16,7 @@ import asyncio
 import pathlib
 import sys
 
+from ._constants import FES_DIR
 from ._constants import HTML_URL_PREFIX
 from ._constants import MAX_PARALLEL_PAGES
 from ._constants import PAGE_TIMEOUT_S
@@ -32,6 +33,7 @@ def page_url(path: pathlib.Path) -> str:
 
 async def _run_build(
     station: str, models: list[str], start: str, end: str, html_dir: pathlib.Path, out: pathlib.Path,
+    fes_dir: pathlib.Path,
 ) -> pathlib.Path:
     global _slots
     if _slots is None:
@@ -43,6 +45,7 @@ async def _run_build(
         proc = await asyncio.create_subprocess_exec(
             sys.executable, "-m", "skill_ioc", "page", station,
             "--models", *models, "--start", start, "--end", end, "--html-dir", str(html_dir),
+            "--fes-dir", str(fes_dir),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
         )
@@ -60,6 +63,7 @@ async def _run_build(
 
 async def build_page(
     station: str, models: list[str], start: str, end: str, html_dir: pathlib.Path,
+    fes_dir: pathlib.Path = FES_DIR,
 ) -> pathlib.Path:
     """Path of the page for this selection, building it first if it does not exist."""
     models = sorted(models)
@@ -68,7 +72,7 @@ async def build_page(
         return out
     fut = _inflight.get(out.name)
     if fut is None:
-        fut = asyncio.ensure_future(_run_build(station, models, start, end, html_dir, out))
+        fut = asyncio.ensure_future(_run_build(station, models, start, end, html_dir, out, fes_dir))
         _inflight[out.name] = fut
         fut.add_done_callback(lambda _f: _inflight.pop(out.name, None))
     # shield: a browser tab closing (cancelling this await) must not kill a build

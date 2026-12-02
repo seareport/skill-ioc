@@ -351,7 +351,9 @@ def plot_metric_boxes(df: pd.DataFrame, metrics: list[str]):
 # ── main figure builder ─────────────────────────────────────────────────────────
 
 
-def build_figure(station, models, start, end, const, average: bool = False):
+def build_figure(
+    station, models, start, end, const, average: bool = False, fes_dir: pathlib.Path = FES_DIR,
+):
     meta = station_meta(station).iloc[0]
     location = meta.location
 
@@ -393,7 +395,7 @@ def build_figure(station, models, start, end, const, average: bool = False):
 
     # FES overlay + constituent extraction
     try:
-       fes_grid = load_fes_grid(FES_DIR, FES_MODEL)
+       fes_grid = load_fes_grid(fes_dir, FES_MODEL)
        fes = get_fes_series_grid(station, fes_grid, start, end) + obs_mean
        fes, obs_ = sim_on_obs(fes, obs)
        tide_plot *= _prep(fes, "tide").hvplot(label="FES", color=COLOR_FES, line_dash="dashed")
@@ -496,6 +498,7 @@ def export_station_page(
     start: str,
     end: str,
     html_dir: pathlib.Path,
+    fes_dir: pathlib.Path = FES_DIR,
 ) -> pathlib.Path:
     """Build the per-station figure and save it as a static page; return its path.
 
@@ -503,7 +506,7 @@ def export_station_page(
     """
     # sorted so the same selection always gives the same file *and* the same colours
     models = sorted(models)
-    pane, *_ = build_figure(station, models, start, end, const=FULL)
+    pane, *_ = build_figure(station, models, start, end, const=FULL, fes_dir=fes_dir)
     html_dir.mkdir(parents=True, exist_ok=True)
     output = html_dir / station_page_name(station, models, start, end)
     # write next to the target then rename, so a reader never sees a half-written page

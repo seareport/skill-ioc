@@ -15,7 +15,7 @@ JSON_DIR = C._tools.JSON_DIR
 MODELS_DIR = pathlib.Path("data/models")
 STATS_STORE = pathlib.Path("stats.zarr")
 HTML_DIR = pathlib.Path("html")
-# fes2022b -> symlink to the AVISO folder holding ocean_tide_extrapolated/*_fes2022.nc
+# directory pyTMD resolves the FES2022_extrapolated files against: <fes-dir>/fes2022b/ocean_tide_extrapolated/*_fes2022.nc
 FES_DIR = pathlib.Path(".")
 FES_MODEL = "FES2022_extrapolated"
 FES_VARIABLE = "FES2022_extrapolated"
@@ -146,14 +146,18 @@ SURGE_DIM_LABELS = dict(
     tidal_range="observed tidal range (m)", time="time observed",
 )
 SURGE_COLOR_OPTS = dict(cmap="rainbow4", logz=True)
-STORM_COLOR_OPTS = dict(cmap="rainbow4", logz=False)
+STORM_STATION_COLOR = "black"
+STORM_STATION_SIZE = 11
+STORM_TRACK_COLOR = "#ff00ff"
+# kept apart from the max elevation mesh cmap so the two colour scales cannot be confused
+STORM_TIDAL_RANGE_CMAP = "kbc"
 STORM_MAP_SIZE = dict(frame_width=1000, frame_height=780)
 # right-hand column of the Storm events tab, stacked to match the map height
 STORM_TS_SIZE = dict(frame_width=600, frame_height=330)
-STORM_SCATTER_SIZE = dict(frame_width=420, frame_height=330)
+STORM_SCATTER_SIZE = dict(frame_width=550, frame_height=330)
 MAX_ELEVATION_CMAP = "rainbow4"
 MAX_ELEVATION_OPTS = dict(
-    cmap=MAX_ELEVATION_CMAP, cnorm="eq_hist", alpha=0.85, colorbar=True, colorbar_position="bottom",
+    cmap=MAX_ELEVATION_CMAP, cnorm="eq_hist", alpha=0.7, colorbar=True, colorbar_position="bottom",
     clabel="model max elevation (m)", tools=["hover"],
 )
 # NaN pixels (dry / outside the mesh) show no tooltip; NaN never reaches a custom formatter

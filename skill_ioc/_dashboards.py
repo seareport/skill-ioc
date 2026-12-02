@@ -54,7 +54,10 @@ from ._constants import CMAP_CATEGORICAL
 from ._constants import CMAP_CONTINUOUS
 from ._constants import HEADER_BACKGROUND
 from ._constants import SURGE_BORDER as BORDER
-from ._constants import STORM_COLOR_OPTS
+from ._constants import STORM_STATION_COLOR
+from ._constants import STORM_STATION_SIZE
+from ._constants import STORM_TIDAL_RANGE_CMAP
+from ._constants import STORM_TRACK_COLOR
 from ._constants import STORM_MAP_SIZE
 from ._constants import STORM_SCATTER_SIZE
 from ._constants import STORM_TS_SIZE
@@ -82,6 +85,7 @@ from ._constants import DEFAULT_SOURCE
 from ._constants import DEFAULT_START
 from ._constants import DEFAULT_SURGE_MODEL
 from ._constants import DEFAULT_WL_TYPE
+from ._constants import FES_DIR
 from ._constants import HTML_DIR
 from ._constants import MAX_ELEVATION_FILTER_JS
 from ._constants import MAX_ELEVATION_OPTS
@@ -140,11 +144,13 @@ class SkillDashboard(param.Parameterized):
         end: str = DEFAULT_END,
         html_dir: pathlib.Path = HTML_DIR,
         surge_model: str = DEFAULT_SURGE_MODEL,
+        fes_dir: pathlib.Path = FES_DIR,
         **params,
     ):
         super().__init__(**params)
         self.ds = ds
         self.start, self.end, self.html_dir = start, end, pathlib.Path(html_dir)
+        self.fes_dir = pathlib.Path(fes_dir)
         self._cache: dict[tuple[str, str], tuple[pd.DataFrame, pd.DataFrame]] = {}
 
         wl_types = self.available_wl_types()
@@ -329,7 +335,7 @@ class SkillDashboard(param.Parameterized):
                 "you can close this dialog, reopening the station later reuses the result."
             )
             try:
-                out = await _pages.build_page(station, chosen, self.start, self.end, self.html_dir)
+                out = await _pages.build_page(station, chosen, self.start, self.end, self.html_dir, self.fes_dir)
             except Exception as exc:  # noqa: BLE001 - report in the dialog, keep the dashboard alive
                 status.object = f'<pre style="color:#b00020;white-space:pre-wrap">{html.escape(str(exc) or repr(exc))}</pre>'
             else:
@@ -986,7 +992,6 @@ class StormEventsDashboard:
         self.archive = archive
         self.catalogue = StormCatalogue(ds, self.model, archive)
         self.events = self.catalogue.events
-        self.peak_clim = (float(self.events.observed.min()), float(self.events.observed.max()))
         self.twl_events = self.catalogue.twl_events
         self.stations = self.catalogue.stations
         self.tracks, self.spans = self.catalogue.tracks, self.catalogue.spans
@@ -1088,7 +1093,7 @@ class StormEventsDashboard:
         track["x"], track["y"] = lon_lat_to_easting_northing(
             track.lon.to_numpy(), track.lat.to_numpy(),
         )
-        path = hv.Path(track, kdims=[DIMS["x"], DIMS["y"]]).opts(color="#d62728", line_width=3)
+        path = hv.Path(track, kdims=[DIMS["x"], DIMS["y"]]).opts(color=STORM_TRACK_COLOR, line_width=3)
         stations = self._nearby(storm_idx).copy()
         peaks = self._storm_peaks(storm_idx)
         if not stations.empty:
@@ -1098,16 +1103,21 @@ class StormEventsDashboard:
             )
         else:
             stations = stations.assign(x=[], y=[], peak=[])
+        stations["has_peak"] = stations["peak"].notna()
         points = hv.Points(
-            stations, kdims=[DIMS["x"], DIMS["y"]], vdims=["ioc_code", DIMS["peak"]],
+            stations, kdims=[DIMS["x"], DIMS["y"]], vdims=["ioc_code", DIMS["peak"], "has_peak"],
         ).opts(
-            color="peak", **STORM_COLOR_OPTS, clim=self.peak_clim, colorbar=True,
-            size=9, line_color="black", line_width=1,
+            # hollow: obs over the storm but no stored surge peak in the window (absent from the scatter)
+            color=STORM_STATION_COLOR, size=STORM_STATION_SIZE, line_color="black", line_width=1,
+            fill_color=hv.dim("has_peak").categorize({True: STORM_STATION_COLOR, False: "white"}),
             tools=["pan", "wheel_zoom", "hover", "tap"],
             active_tools=["pan", "wheel_zoom", "tap"],
             hover_tooltips=[("station", "@ioc_code"), ("observed surge peak", "@peak{0.000} m")],
         )
-        title = f"{self._storm_label(storm)} - {len(stations)} nearby stations"
+        title = (
+            f"{self._storm_label(storm)} - {len(stations)} nearby stations, "
+            f"{int(stations.has_peak.sum())} with a surge peak (hollow: none)"
+        )
         mesh = self._max_elevation_image(storm_idx) if show_mesh else None
         if show_mesh:
             title += " - no max elevation file" if mesh is None else " - model max elevation"
@@ -1132,8 +1142,7 @@ class StormEventsDashboard:
             self._mesh_cache[storm_idx] = None if path is None else max_elevation_image(path)
         return self._mesh_cache[storm_idx]
 
-    def _scatter(self, events: pd.DataFrame, storm_idx: int, wl_type: str):
-        storm = self._storm(storm_idx)
+    def _scatter(self, events: pd.DataFrame, wl_type: str):
         label = wl_type.upper()
         observed = hv.Dimension("observed", label=f"observed {label} (m)")
         model = hv.Dimension("model", label=f"model {label} (m)")
@@ -1154,15 +1163,12 @@ class StormEventsDashboard:
             if events["tidal_range"].notna().any():
                 color_max = float(self.events["tidal_range"].max())
                 point_opts.update(
-                    color="tidal_range", cmap=SURGE_METRIC_CMAPS["absolute"], colorbar=True,
-                    clim=(0, color_max if color_max > 0 else 1),
+                    color="tidal_range", cmap=STORM_TIDAL_RANGE_CMAP, colorbar=True,
+                    clim=(0, color_max if color_max > 0 else 1), line_color="black", line_width=0.5,
                 )
         points = hv.Points(events, kdims=[observed, model], vdims=vdims).opts(**point_opts)
         options = dict(
-            title=(
-                f"{label} storm peaks (max observed per station) - "
-                f"{self._storm_label(storm)} ({len(events)} stations)"
-            ),
+            title=f"{label} peaks, max observed per station ({len(events)} stations)",
             show_grid=True, **STORM_SCATTER_SIZE, framewise=True,
             tools=["pan", "wheel_zoom", "box_zoom", "reset"], active_tools=["wheel_zoom"],
         )
@@ -1194,7 +1200,7 @@ class StormEventsDashboard:
         return reframe
 
     def _surge_scatter_view(self, storm_idx: int):
-        return self._scatter(self._storm_peaks(storm_idx), storm_idx, "surge")
+        return self._scatter(self._storm_peaks(storm_idx), "surge")
 
     def _twl_scatter_view(self, storm_idx: int):
         if self.twl_events.empty:
@@ -1202,7 +1208,7 @@ class StormEventsDashboard:
                 "<i>TWL peak pairs are not available in this stats store. "
                 "No values are recalculated by the dashboard.</i>"
             )
-        return self._scatter(self._storm_peaks(storm_idx, "twl"), storm_idx, "twl")
+        return self._scatter(self._storm_peaks(storm_idx, "twl"), "twl")
 
     def _time_window(self, storm_idx: int) -> tuple[pd.Timestamp, pd.Timestamp]:
         storm = self._storm(storm_idx)
@@ -1219,7 +1225,7 @@ class StormEventsDashboard:
         start, end = self._time_window(storm_idx)
         frame = pd.DataFrame({"time": pd.DatetimeIndex([]), "value": pd.Series(dtype=float)})
         return hv.Curve(frame, kdims="time", vdims="value").opts(
-            title="Click a station on the storm map",
+            title="TWL - click a station on the map",
             xlabel="Time", ylabel="TWL (m)", xlim=(start, end),
             **STORM_TS_SIZE, show_grid=True,
             hooks=[self._time_bounds_hook(start, end)],
@@ -1257,7 +1263,7 @@ class StormEventsDashboard:
                 curves.append(self._series_curve(series, model_name, MODEL_COLORS[i % len(MODEL_COLORS)]))
             location = self.stations.loc[self.stations.station.eq(station), "location"].iloc[0]
             self.timeseries_pane.object = hv.Overlay(curves).opts(
-                title=f"{location} ({station}) - TWL - {self._storm_label(self._storm(storm_idx))}",
+                title=f"TWL - {location} ({station})",
                 xlabel="Time", ylabel="TWL (m)", xlim=(start, end),
                 **STORM_TS_SIZE, show_grid=True,
                 legend_position="top_left", tools=["pan", "wheel_zoom", "hover"],

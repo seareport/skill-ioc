@@ -18,6 +18,7 @@ from ._constants import DEFAULT_SOURCE
 from ._constants import DEFAULT_START
 from ._constants import DEFAULT_SURGE_MODEL
 from ._constants import DEFAULT_WL_TYPE
+from ._constants import FES_DIR
 from ._constants import HTML_DIR
 from ._constants import HTML_URL_PREFIX
 from ._constants import META_CSV
@@ -34,6 +35,7 @@ def cli_assess(
     html_dir: pathlib.Path = HTML_DIR,
     stats_store: pathlib.Path = STATS_STORE,
     average: bool = False,
+    fes_dir: pathlib.Path = FES_DIR,
 ) -> None:
     """
     Assess stations against obs: write one HTML page each and upsert the stats store.
@@ -67,6 +69,9 @@ def cli_assess(
     average : bool
         Average obs and models over ``RESAMPLE`` bins (labelled at bin centre)
         before the analysis.
+    fes_dir : Path
+        Directory pyTMD resolves FES2022 against: it must hold
+        ``fes2022b/ocean_tide_extrapolated/*_fes2022.nc``. FES is skipped if not found.
     """
     import traceback
 
@@ -95,7 +100,7 @@ def cli_assess(
         print(f"── {station} ({i}/{len(todo)}) ──", flush=True)
         try:
             pane, all_series, tidal_stats, tidal_consts = build_figure(
-                station, models, start, end, const=FULL, average=average
+                station, models, start, end, const=FULL, average=average, fes_dir=fes_dir,
             )
             output = html_dir / f"{station}_tide_surge.html"
             pane.save(output, title=station)
@@ -125,6 +130,7 @@ def cli_page(
     start: str = DEFAULT_START,
     end: str = DEFAULT_END,
     html_dir: pathlib.Path = HTML_DIR,
+    fes_dir: pathlib.Path = FES_DIR,
 ) -> None:
     """
     Build the HTML page of one station for a chosen set of models (no stats store update).
@@ -143,10 +149,12 @@ def cli_page(
         Analysis window (anything ``pandas`` parses).
     html_dir : Path
         Output directory.
+    fes_dir : Path
+        Directory holding ``fes2022b/ocean_tide_extrapolated/*_fes2022.nc``.
     """
     from ._plot import export_station_page
 
-    print(export_station_page(station, list(models), start, end, html_dir))
+    print(export_station_page(station, list(models), start, end, html_dir, fes_dir))
 
 
 def cli_dashboard(
@@ -157,6 +165,7 @@ def cli_dashboard(
     start: str = DEFAULT_START,
     end: str = DEFAULT_END,
     html_dir: pathlib.Path = HTML_DIR,
+    fes_dir: pathlib.Path = FES_DIR,
     surge_model: str = DEFAULT_SURGE_MODEL,
     address: str = "localhost",
     port: int = DEFAULT_PORT,
@@ -195,6 +204,8 @@ def cli_dashboard(
         Analysis window used for the pages built from the map.
     html_dir : Path
         Where on-demand pages are written (and served from, under ``/html/``).
+    fes_dir : Path
+        FES2022 directory passed to the on-demand page builds (see ``assess``).
     surge_model : str
         Initial model of the storm-surge tabs; a widget per tab lets you switch
         between all models with surge extremes in the store (e.g. ``r1201-elev``,
@@ -220,7 +231,7 @@ def cli_dashboard(
     def app():
         return SkillDashboard(
             ds, wl_type=wl_type, source=model, start=start, end=end, html_dir=html_dir,
-            surge_model=surge_model,
+            surge_model=surge_model, fes_dir=fes_dir.resolve(),
         ).dashboard
 
     pn.serve(
