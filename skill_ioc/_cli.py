@@ -36,6 +36,7 @@ def cli_assess(
     stats_store: pathlib.Path = STATS_STORE,
     average: bool = False,
     fes_dir: pathlib.Path = FES_DIR,
+    workers: int = 1,
 ) -> None:
     """
     Assess stations against obs: write one HTML page each and upsert the stats store.
@@ -79,17 +80,15 @@ def cli_assess(
     fes_dir : Path
         Directory pyTMD resolves FES2022 against: it must hold
         ``fes2022b/ocean_tide_extrapolated/*_fes2022.nc``. FES is skipped if not found.
+    workers : int
+        Stations processed in parallel (one process each). ``1`` runs sequentially
+        in-process, which is easiest to debug. Workers build the pages and stats; the
+        parent alone upserts the stats store, as each station finishes. Each worker is
+        pinned to one BLAS/OpenMP thread unless ``OMP_NUM_THREADS`` etc. are set. On HPC,
+        size it to the cores and memory of the allocation: an OOM-killed worker fails
+        the stations still pending.
     """
-    import traceback
-
-    import pandas as pd
-
-    from ._plot import build_figure
-    from ._stats import compute_full_stats
-    from ._stats import compute_surge_extremes
-    from ._stats import save_stats
-    from ._tidal import FULL
-
+    from ._assess import run_assess
     from ._utils import expand_stations
     from ._utils import read_stations_file
 
@@ -102,29 +101,10 @@ def cli_assess(
         sys.exit(2)
 
     html_dir.mkdir(parents=True, exist_ok=True)
-    failed: list[str] = []
-    for i, station in enumerate(todo):
-        print(f"── {station} ({i}/{len(todo)}) ──", flush=True)
-        try:
-            pane, all_series, tidal_stats, tidal_consts = build_figure(
-                station, models, start, end, const=FULL, average=average, fes_dir=fes_dir,
-            )
-            output = html_dir / f"{station}_tide_surge.html"
-            pane.save(output, title=station)
-            print(f"saved {output}")
-            df = compute_full_stats(station, all_series)
-            extremes = compute_surge_extremes(station, all_series)
-            df = pd.concat([s for s in (df, tidal_stats) if not s.empty], ignore_index=True)
-            if df.empty:
-                print("no stats computed")
-                continue
-            store = save_stats(df, stats_store, consts=tidal_consts, extremes=extremes)
-            print(f"upserted {station} into {store} ({len(df)} rows, {len(extremes)} surge extremes)")
-        except Exception as exc:  # noqa: BLE001 - one bad station must not stop the batch
-            traceback.print_exc()
-            print(f"  ⚠ FAILED: {station}: {exc}", file=sys.stderr, flush=True)
-            failed.append(station)
-
+    failed = run_assess(
+        todo, models=models, start=start, end=end, html_dir=html_dir, stats_store=stats_store,
+        average=average, fes_dir=fes_dir, workers=workers,
+    )
     if failed:
         print(f"\n{len(failed)}/{len(todo)} failed: {' '.join(failed)}", file=sys.stderr)
         sys.exit(1)

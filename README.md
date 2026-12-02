@@ -64,6 +64,12 @@ and ``extreme_twl_model``.
     before the analysis. *[default: False]*
 * `--fes-dir PATH`: Directory pyTMD resolves FES2022 against: it must hold
     ``fes2022b/ocean_tide_extrapolated/*_fes2022.nc``. FES is skipped if not found. *[default: .]*
+* `--workers INT`: Stations processed in parallel (one process each). ``1`` runs sequentially
+    in-process, which is easiest to debug. Workers build the pages and stats; the
+    parent alone upserts the stats store, as each station finishes. Each worker is
+    pinned to one BLAS/OpenMP thread unless ``OMP_NUM_THREADS`` etc. are set. On HPC,
+    size it to the cores and memory of the allocation: an OOM-killed worker fails
+    the stations still pending. *[default: 1]*
 
 #### skill-ioc page
 
