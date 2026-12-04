@@ -19,11 +19,13 @@ from ._storm_tracks import station_distance_threshold
 def max_elevation_file(
     storm: pd.Series, model: str, directory: pathlib.Path = MAX_ELEVATION_DIR,
 ) -> pathlib.Path | None:
+    # meshes are elevation-only: "r1205-elev" and "r1205" name the same run
+    model = model.removesuffix("-elev")
     summary = directory / "summary.csv"
     if summary.exists():
         rows = pd.read_csv(summary, dtype={"storm_sid": str, "model_version": str})
         if {"file", "storm_sid", "model_version"}.issubset(rows.columns):
-            matches = rows[rows.storm_sid.eq(str(storm["sid"])) & rows.model_version.eq(model)]
+            matches = rows[rows.storm_sid.eq(str(storm["sid"])) & rows.model_version.str.removesuffix("-elev").eq(model)]
             for filename in matches.file:
                 path = directory / filename
                 if path.exists():
@@ -35,6 +37,13 @@ def max_elevation_file(
         directory / f"{storm['start']:%Y%m%d}_{storm['sid']}_{storm['name']}.nc",
     ]
     return next((path for path in candidates if path.exists()), None)
+
+
+def _tidal_range(ds: xr.Dataset, model: str, stations: pd.Series) -> pd.Series:
+    if "value" in ds and "tide" in ds.wl_type.values and "tidal_range" in ds.metric.values:
+        tidal_range = ds["value"].sel(wl_type="tide", source=model, metric="tidal_range").to_series()
+        return stations.map(tidal_range)
+    return pd.Series(np.nan, index=stations.index)
 
 
 def load_surge_events(ds: xr.Dataset, model: str = DEFAULT_SURGE_MODEL) -> pd.DataFrame:
@@ -58,11 +67,7 @@ def load_surge_events(ds: xr.Dataset, model: str = DEFAULT_SURGE_MODEL) -> pd.Da
     events["ioc_code"] = events["station"].str.split("_").str[0]
     x, y = lon_lat_to_easting_northing(events.lon.to_numpy(), events.lat.to_numpy())
     events["x"], events["y"] = x, y
-    if "value" in ds and "tide" in ds.wl_type.values and "tidal_range" in ds.metric.values:
-        tidal_range = ds["value"].sel(wl_type="tide", source=model, metric="tidal_range").to_series()
-        events["tidal_range"] = events["station"].map(tidal_range)
-    else:
-        events["tidal_range"] = np.nan
+    events["tidal_range"] = _tidal_range(ds, model, events["station"])
     columns = [
         "station", "ioc_code", "location", "country", "lon", "lat", "x", "y", "time",
         "observed", "model", "error", "abs_error", "tidal_range",
@@ -91,34 +96,67 @@ def threshold_message(n_storms: int, threshold: float) -> str:
 
 
 class StormCatalogue:
+    # storms span the union of the models' coverage; each storm is shown with the
+    # preferred model when it covers the track, otherwise with the best-covering one
     def __init__(
         self,
         ds: xr.Dataset,
         model: str = DEFAULT_SURGE_MODEL,
         archive: pathlib.Path = STORM_TRACKS_ARCHIVE,
+        models: list[str] | None = None,
     ):
         self.ds = ds
         self.model = model
+        self.models = [model, *(m for m in (models or [model]) if m != model)]
         self.archive = archive
         self.events = load_surge_events(ds, model)
         self.twl_events = self._load_twl_events()
+        self._events = {(model, "surge"): self.events, (model, "twl"): self.twl_events}
+        self.availability = self._availability()
         self.stations = self._station_frame()
         self.tracks, self.spans = self._storm_catalogue()
         self._nearby_cache: dict[int, pd.DataFrame] = {}
         self._event_cache: dict[tuple[int, str], pd.DataFrame] = {}
+        self._model_cache: dict[int, str] = {}
+
+    def _availability(self) -> pd.DataFrame:
+        frame = self.ds[["start", "end"]].sel(source=self.models, wl_type="surge").to_dataframe()
+        return frame.reset_index()[["station", "source", "start", "end"]]
 
     def _station_frame(self) -> pd.DataFrame:
         columns = ["location", "country", "lon", "lat"]
         stations = self.ds[columns].to_dataframe().reset_index()
-        availability = (
-            self.ds[["start", "end"]]
-            .sel(source=self.model, wl_type="surge")
-            .to_dataframe()
-            .reset_index()
-        )
-        stations = stations.merge(availability[["station", "start", "end"]], on="station", how="left")
+        union = self.availability.groupby("station").agg(start=("start", "min"), end=("end", "max"))
+        stations = stations.merge(union.reset_index(), on="station", how="left")
         stations["ioc_code"] = stations.station.str.split("_").str[0]
         return stations.dropna(subset=["lon", "lat"]).reset_index(drop=True)
+
+    def model_events(self, model: str, wl_type: str = "surge") -> pd.DataFrame:
+        key = (model, wl_type)
+        if key not in self._events:
+            if wl_type == "surge":
+                self._events[key] = load_surge_events(self.ds, model)
+            else:
+                self._events[key] = self._load_twl_events(model)
+        return self._events[key]
+
+    def storm_model(self, storm_idx: int) -> str:
+        if storm_idx not in self._model_cache:
+            storm = self.storm(storm_idx)
+            stations = self.nearby(storm_idx).station
+            available = self.availability[self.availability.station.isin(stations)]
+            coverage = available.groupby("source").agg(start=("start", "min"), end=("end", "max"))
+            coverage = coverage.reindex(self.models)
+            overlap = coverage.end.clip(upper=storm.end) - coverage.start.clip(lower=storm.start)
+            full = coverage.start.le(storm.start) & coverage.end.ge(storm.end)
+            if full.any():
+                choice = full.idxmax()  # first, i.e. preferred, model covering the whole track
+            elif overlap.notna().any():
+                choice = overlap.idxmax()
+            else:
+                choice = self.model
+            self._model_cache[storm_idx] = str(choice)
+        return self._model_cache[storm_idx]
 
     def _storm_catalogue(self) -> tuple[dict[int, pd.DataFrame], pd.DataFrame]:
         start = self.stations.start.min()
@@ -164,7 +202,7 @@ class StormCatalogue:
     def storm_peaks(self, storm_idx: int, wl_type: str = "surge") -> pd.DataFrame:
         key = (storm_idx, wl_type)
         if key not in self._event_cache:
-            events = self.events if wl_type == "surge" else self.twl_events
+            events = self.model_events(self.storm_model(storm_idx), wl_type)
             storm = self.storm(storm_idx)
             nearby = self.nearby(storm_idx)
             time_column = "time" if wl_type == "surge" else "surge_time"
@@ -194,6 +232,7 @@ class StormCatalogue:
             track = self.tracks[storm_idx]
             records.append({
                 **row._asdict(),
+                "model": self.storm_model(storm_idx),
                 "max_obs_surge": peak,
                 "nearby_stations": len(nearby),
                 "lon_min": float(track.lon.min()),
@@ -202,15 +241,16 @@ class StormCatalogue:
                 "lat_max": float(track.lat.max()),
             })
         columns = [
-            *self.spans.columns, "max_obs_surge", "nearby_stations",
+            *self.spans.columns, "model", "max_obs_surge", "nearby_stations",
             "lon_min", "lon_max", "lat_min", "lat_max",
         ]
         return pd.DataFrame(records, columns=columns)
 
-    def _load_twl_events(self) -> pd.DataFrame:
+    def _load_twl_events(self, model: str | None = None) -> pd.DataFrame:
+        model = model or self.model
         columns = [
-            "station", "ioc_code", "location", "country", "time", "time_model", "surge_time",
-            "observed", "model", "error", "abs_error", "at_surge_observed", "at_surge_model",
+            "station", "ioc_code", "location", "country", "time", "twl_model_time", "surge_time",
+            "observed", "model", "error", "abs_error", "tidal_range", "at_surge_observed", "at_surge_model",
             "tdiff_observed", "tdiff_model",
         ]
         generic = "wl_type" in self.ds["extreme_observed"].dims
@@ -226,7 +266,7 @@ class StormCatalogue:
                 "time": "extreme_twl_time_observed",
             }
             auxiliary = {
-                "time_model": "extreme_twl_time_model",
+                "twl_model_time": "extreme_twl_time_model",
                 "surge_time": "extreme_time_observed",
                 "at_surge_observed": "extreme_twl_at_surge_observed",
                 "at_surge_model": "extreme_twl_at_surge_model",
@@ -237,7 +277,7 @@ class StormCatalogue:
             return pd.DataFrame(columns=columns)
         auxiliary = {k: v for k, v in auxiliary.items() if v in self.ds.data_vars}
         variables = {**names, **auxiliary}
-        selection = {"source": self.model, **({"wl_type": "twl"} if generic else {})}
+        selection = {"source": model, **({"wl_type": "twl"} if generic else {})}
         selected = self.ds[list(variables.values())].sel(**selection)
         events = selected.to_dataframe().reset_index()
         events = events.dropna(subset=list(names.values())).rename(
@@ -250,9 +290,9 @@ class StormCatalogue:
         events["abs_error"] = events.error.abs()
         if "surge_time" not in events:
             events["surge_time"] = events["time"]
-        for column in ("time_model",):
-            if column not in events:
-                events[column] = pd.NaT
+        if "twl_model_time" not in events:
+            events["twl_model_time"] = pd.NaT
+        events["tidal_range"] = _tidal_range(self.ds, model, events["station"])
         for column in ("at_surge_observed", "at_surge_model", "tdiff_observed", "tdiff_model"):
             if column not in events:
                 events[column] = np.nan
@@ -270,11 +310,11 @@ def storm_options(selected: pd.DataFrame) -> dict[str, int]:
 
 
 def log_storms(selected: pd.DataFrame, model: str, threshold: float) -> None:
-    print(f"storm events ({model}): {threshold_message(len(selected), threshold).strip('*')}")
+    print(f"storm events (preferred {model}): {threshold_message(len(selected), threshold).strip('*')}")
     for row in selected.itertuples(index=False):
         label = storm_label(row)
         print(
-            f"  {label:<45} max obs surge {row.max_obs_surge:6.3f} m  "
+            f"  {label:<45} {row.model:<12} max obs surge {row.max_obs_surge:6.3f} m  "
             f"{row.nearby_stations:3d} nearby stations",
         )
     print(flush=True)

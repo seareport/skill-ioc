@@ -990,7 +990,7 @@ class StormEventsDashboard:
         if self.model is None:
             raise ValueError("stats store has no surge extremes; rerun skill-ioc assess")
         self.archive = archive
-        self.catalogue = StormCatalogue(ds, self.model, archive)
+        self.catalogue = StormCatalogue(ds, self.model, archive, models=self.models)
         self.events = self.catalogue.events
         self.twl_events = self.catalogue.twl_events
         self.stations = self.catalogue.stations
@@ -1037,7 +1037,9 @@ class StormEventsDashboard:
                 self.threshold_status,
             ),
             pn.pane.Markdown(
-                "*Tracks are clipped to the obs/model coverage. Click a nearby station to show its TWL time series.*",
+                "*Storms span the coverage of all models; each storm uses the preferred model when it covers "
+                "the track, otherwise the model with the most data. Click a nearby station to show its TWL "
+                "time series.*",
                 margin=(0, 10),
             ),
             pn.Row(
@@ -1113,7 +1115,7 @@ class StormEventsDashboard:
             hover_tooltips=[("station", "@ioc_code"), ("observed surge peak", "@peak{0.000} m")],
         )
         title = (
-            f"{self._storm_label(storm)} - {len(stations)} nearby stations, "
+            f"{self._storm_label(storm)} [{self.catalogue.storm_model(storm_idx)}] - {len(stations)} nearby stations, "
             f"{int(stations.has_peak.sum())} with a surge peak (hollow: none)"
         )
         mesh = self._max_elevation_image(storm_idx) if show_mesh else None
@@ -1134,13 +1136,13 @@ class StormEventsDashboard:
 
     def _max_elevation_image(self, storm_idx: int) -> gv.Image | None:
         if storm_idx not in self._mesh_cache:
-            path = max_elevation_file(self._storm(storm_idx), self.model)
+            path = max_elevation_file(self._storm(storm_idx), self.catalogue.storm_model(storm_idx))
             self._mesh_cache.clear()
             print(f"max elevation mesh for {self._storm_label(self._storm(storm_idx))}: {path}", flush=True)
             self._mesh_cache[storm_idx] = None if path is None else max_elevation_image(path)
         return self._mesh_cache[storm_idx]
 
-    def _scatter(self, events: pd.DataFrame, wl_type: str):
+    def _scatter(self, events: pd.DataFrame, wl_type: str, model_name: str):
         label = wl_type.upper()
         observed = hv.Dimension("observed", label=f"observed {label} (m)")
         model = hv.Dimension("model", label=f"model {label} (m)")
@@ -1155,37 +1157,39 @@ class StormEventsDashboard:
             color="#007BFF", alpha=0.65, size=7, tools=["hover"],
             hover_tooltips=hover_tooltips, hover_formatters={"@time": "datetime"},
         )
+        vdims.append(DIMS["tidal_range"])
+        if events["tidal_range"].notna().any():
+            color_max = float(self.events["tidal_range"].max())
+            point_opts.update(
+                color="tidal_range", cmap=STORM_TIDAL_RANGE_CMAP, colorbar=True,
+                clim=(0, color_max if color_max > 0 else 1), line_color="black", line_width=0.5,
+            )
         if wl_type == "surge":
-            vdims.append(DIMS["tidal_range"])
             hover_tooltips.append(("observed tidal range", "@tidal_range{0.00} m"))
-            if events["tidal_range"].notna().any():
-                color_max = float(self.events["tidal_range"].max())
-                point_opts.update(
-                    color="tidal_range", cmap=STORM_TIDAL_RANGE_CMAP, colorbar=True,
-                    clim=(0, color_max if color_max > 0 else 1), line_color="black", line_width=0.5,
-                )
         else:
+            # not "time_model": HoloViews rewrites "@time" inside "@time_model" tooltips
             vdims.extend([
-                "time_model", "surge_time", "at_surge_observed", "at_surge_model",
+                "twl_model_time", "surge_time", "at_surge_observed", "at_surge_model",
                 "tdiff_observed", "tdiff_model",
             ])
             hover_tooltips[2] = ("obs TWL max time", "@time{%Y-%m-%d %H:%M}")
             hover_tooltips.extend([
-                ("model TWL max time", "@time_model{%Y-%m-%d %H:%M}"),
+                ("model TWL max time", "@twl_model_time{%Y-%m-%d %H:%M}"),
                 ("observed surge peak", "@surge_time{%Y-%m-%d %H:%M}"),
                 ("obs TWL at surge peak", "@at_surge_observed{0.000} m"),
                 ("model TWL at surge peak", "@at_surge_model{0.000} m"),
                 ("obs TWL max - surge peak", "@tdiff_observed{0.00} h"),
                 ("model TWL max - surge peak", "@tdiff_model{0.00} h"),
+                ("observed tidal range", "@tidal_range{0.00} m"),
             ])
             point_opts["hover_formatters"].update({
-                "@time_model": "datetime", "@surge_time": "datetime",
+                "@twl_model_time": "datetime", "@surge_time": "datetime",
             })
         points = hv.Points(events, kdims=[observed, model], vdims=vdims).opts(**point_opts)
         title = (
-            f"{label} peaks, max observed per station ({len(events)} stations)"
+            f"{label} peaks, max observed per station ({len(events)} stations) - {model_name}"
             if wl_type == "surge" else
-            f"TWL maxima near observed surge peaks, max observed per station ({len(events)} stations)"
+            f"TWL maxima near observed surge peaks, max observed per station ({len(events)} stations) - {model_name}"
         )
         options = dict(
             title=title,
@@ -1225,7 +1229,7 @@ class StormEventsDashboard:
                 "<i>TWL peak pairs are not available in this stats store. "
                 "No values are recalculated by the dashboard.</i>"
             )
-        return self._scatter(self._storm_peaks(storm_idx, "twl"), "twl")
+        return self._scatter(self._storm_peaks(storm_idx, "twl"), "twl", self.catalogue.storm_model(storm_idx))
 
     def _time_window(self, storm_idx: int) -> tuple[pd.Timestamp, pd.Timestamp]:
         storm = self._storm(storm_idx)

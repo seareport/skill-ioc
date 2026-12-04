@@ -25,6 +25,17 @@ def test_obs_loading_cleans_and_demeans_with_ioc_cleanup(monkeypatch, tmp_path: 
     assert result.tolist() == [-2.0, 0.0]  # demeaned on the full record, then clipped to the window
 
 
+def test_model_loading_drops_duplicate_timestamps(tmp_path: pathlib.Path) -> None:
+    index = pd.to_datetime(
+        ["2020-05-24 00:00", "2020-05-24 00:02", "2020-05-24 00:02", "2020-05-24 00:04"],
+    ).tz_localize("UTC")
+    path = tmp_path / "IOC-aaa.parquet"
+    pd.DataFrame({"elev": [1.0, 2.0, 2.005, 3.0]}, index=index).to_parquet(path)
+    result = load_series(path, "2020-05-24", "2020-05-25")
+    assert result.index.is_unique
+    assert result.tolist() == [1.0, 2.0, 3.0]
+
+
 def test_tide_surge_split_uses_detide(monkeypatch) -> None:
     source = pd.Series([1.0, None, 3.0], index=pd.to_datetime(["2020-01-01", "2020-01-02", "2020-01-03"]))
     calls = []

@@ -100,8 +100,8 @@ PAGE_TIMEOUT_S = 1800  # kill an on-demand page build after this long
 MAX_PARALLEL_PAGES = 2  # concurrent on-demand builds across all dashboard sessions
 TAP_TOLERANCE = 0.015  # map click -> station: max distance, as a fraction of the visible map width
 DEFAULT_WL_TYPE = "tide"
-DEFAULT_SOURCE = "r1201"
-DEFAULT_SURGE_MODEL = "r1201-elev"
+DEFAULT_SOURCE = "r1205"
+DEFAULT_SURGE_MODEL = "r1205-elev"
 DEFAULT_MAP_METRIC = "rmsd"
 DEFAULT_BOX_METRICS = [
     "cc", "kge", "lambda", "mse", "mb", "rmsd", "slope", "vd",

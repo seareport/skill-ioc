@@ -134,13 +134,15 @@ def test_twl_extremes_roundtrip_and_storm_association(
     assert len(events) == 1
     assert events.iloc[0].surge_time == T_SURGE
     assert events.iloc[0].time == T_SURGE + pd.Timedelta(hours=6)
-    assert events.iloc[0].time_model == T_SURGE - pd.Timedelta(hours=5)
+    assert events.iloc[0].twl_model_time == T_SURGE - pd.Timedelta(hours=5)
     assert events.iloc[0].at_surge_observed == 1.0
     assert events.iloc[0].at_surge_model == pytest.approx(1.2)
 
     catalogue.events = pd.DataFrame()
     catalogue.twl_events = events
+    catalogue._events = {("model", "twl"): events}
     catalogue._event_cache = {}
+    monkeypatch.setattr(catalogue, "storm_model", lambda storm_idx: "model")
     monkeypatch.setattr(
         catalogue,
         "storm",

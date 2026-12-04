@@ -157,6 +157,8 @@ def load_series(
         ts = pd.read_parquet(path).iloc[:, 0]
     if ts.index.tz is not None:
         ts.index = ts.index.tz_localize(None)
+    # r1201-elev parquets hold 2020-05-24..28 twice (values differ by <6 mm): keep the first copy
+    ts = ts[~ts.index.duplicated(keep="first")]
     return ts.sort_index().loc[start:end]
 
 
