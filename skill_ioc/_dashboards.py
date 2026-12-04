@@ -78,6 +78,12 @@ from ._constants import STORM_SURGE_THRESHOLD
 from ._constants import SURGE_WIDGET_OPTS
 from ._constants import COLOR_OBS
 from ._constants import DEFAULT_BOX_METRICS
+from ._constants import DEMO_BOX_OPTS
+from ._constants import DEMO_BOX_YLIMS
+from ._constants import DEMO_MAP_METRIC
+from ._constants import DEMO_METRIC_NAMES
+from ._constants import DEMO_TITLE
+from ._constants import DEMO_SURGE_THRESHOLD
 from ._constants import DEFAULT_END
 from ._constants import DEFAULT_MAP_METRIC
 from ._constants import DEFAULT_MODELS
@@ -135,6 +141,10 @@ def _pick(options: list[str], *preferred: str | None) -> str | None:
 class SkillDashboard(param.Parameterized):
     """Stations on a map, metric distributions and a Taylor diagram for one (wl_type, model)."""
 
+    title = "Skill dashboard"
+    metric_names: dict[str, str] = {}  # metric -> full name shown in map and boxplot titles
+    box_kwargs: dict = {}  # extra plot_metric_boxes arguments
+
     def __init__(
         self,
         ds: xr.Dataset,
@@ -184,17 +194,23 @@ class SkillDashboard(param.Parameterized):
         self._modal_body = pn.Column(width=460, margin=10)
         self.surge_views: StormSurgeDashboard | None = None
         self.surge_error: str | None = None
+        self.storm_events: StormEventsDashboard | None = None
+        self.storm_events_error: str | None = None
+        self._build_storm_views(ds, surge_model)
+        self.dashboard = self._build_template()
+
+    def _build_storm_views(self, ds: xr.Dataset, surge_model: str) -> None:
         try:
             self.surge_views = StormSurgeDashboard(self.open_station_dialog, ds, surge_model)
         except (FileNotFoundError, ValueError) as exc:
             self.surge_error = str(exc)
-        self.storm_events: StormEventsDashboard | None = None
-        self.storm_events_error: str | None = None
+        self._build_storm_events(ds, surge_model)
+
+    def _build_storm_events(self, ds: xr.Dataset, surge_model: str, **kwargs) -> None:
         try:
-            self.storm_events = StormEventsDashboard(ds, surge_model)
+            self.storm_events = StormEventsDashboard(ds, surge_model, **kwargs)
         except Exception as exc:  # noqa: BLE001 - an unavailable catalogue must not break the other tabs
             self.storm_events_error = str(exc)
-        self.dashboard = self._build_template()
 
     # ── what the store offers ────────────────────────────────────────────
     def available_wl_types(self) -> list[str]:
@@ -261,7 +277,10 @@ class SkillDashboard(param.Parameterized):
         if fr is None or metric is None:
             self._set_map_points(None, None)
             return hv.Div("<i>no data</i>")
-        p = plot_metric_map(fr[0], metric, title=f"{metric} - {source} - {wl_type} - {len(fr[0])} stations")
+        label = self.metric_names.get(metric, metric)
+        p = plot_metric_map(
+            fr[0], metric, title=f"{label} - {source} - {wl_type} - {len(fr[0])} stations", label=label,
+        )
         self._set_map_points(p, fr[0].dropna(subset=[metric]) if metric in fr[0] else None)
         return p
 
@@ -381,7 +400,7 @@ class SkillDashboard(param.Parameterized):
         fr = self.frames(wl_type, source)
         if fr is None:
             return hv.Div("<i>no data</i>")
-        return plot_metric_boxes(fr[0], list(metrics))
+        return plot_metric_boxes(fr[0], list(metrics), names=self.metric_names, **self.box_kwargs)
 
     def _taylor(self, wl_type: str, source: str, colouring: str):
         fr = self.frames(wl_type, source)
@@ -406,13 +425,13 @@ class SkillDashboard(param.Parameterized):
         )
 
     # ── layout ───────────────────────────────────────────────────────────
-    def _build_template(self) -> pn.template.MaterialTemplate:
+    def _skill_view(self) -> pn.Column:
         wl, src = self.wl_select, self.source_select
         map_pane = pn.bind(self._map, wl, src, self.map_metric)
         box_pane = pn.bind(self._boxes, wl, src, self.box_metrics)
         taylor_pane = pn.bind(self._taylor, wl, src, self.taylor_color)
 
-        skill_view = pn.Column(
+        return pn.Column(
             pn.Row(wl, src),
             pn.Row(
                 pn.Column(
@@ -424,7 +443,9 @@ class SkillDashboard(param.Parameterized):
             ),
             pn.Row(self.box_metrics, box_pane),
         )
-        tabs = [("Skill assessment", skill_view)]
+
+    def _storm_tabs(self) -> list[tuple[str, pn.viewable.Viewable]]:
+        tabs = []
         if self.storm_events is not None:
             tabs.append(("Storm events", self.storm_events.dashboard))
         else:
@@ -440,13 +461,60 @@ class SkillDashboard(param.Parameterized):
         else:
             message = pn.pane.Markdown(f"Storm-surge dashboards unavailable: {self.surge_error}")
             tabs.extend([("Storm surge extremes", message), ("Model vs obs errors", message)])
+        return tabs
 
+    def _build_template(self) -> pn.template.MaterialTemplate:
         return pn.template.MaterialTemplate(
-            title="Skill dashboard",
+            title=self.title,
             header_background=HEADER_BACKGROUND,
             modal=[self._modal_body],
-            main=pn.Tabs(*tabs),
+            main=pn.Tabs(("Skill assessment", self._skill_view()), *self._storm_tabs()),
         )
+
+
+class DemoSkillDashboard(SkillDashboard):
+    """Reduced dashboard for management demos: six metrics with full names, storm events only."""
+
+    title = DEMO_TITLE
+    metric_names = DEMO_METRIC_NAMES
+    box_kwargs = dict(box_opts=DEMO_BOX_OPTS, ylims=DEMO_BOX_YLIMS)
+
+    def _refresh_metric_options(self) -> None:
+        wl, src = self.wl_select.value, self.source_select.value
+        available = self.available_metrics(wl, src) if src is not None else []
+        metrics = [m for m in DEMO_METRIC_NAMES if m in available]
+        self.map_metric.width = 300
+        self.map_metric.options = {DEMO_METRIC_NAMES[m]: m for m in metrics}
+        self.map_metric.value = _pick(metrics, self.map_metric.value, DEMO_MAP_METRIC)
+        # not displayed: always the six metrics, in DEMO_METRIC_NAMES order
+        self.box_metrics.options = metrics
+        self.box_metrics.value = metrics
+
+    def _build_storm_views(self, ds: xr.Dataset, surge_model: str) -> None:
+        self._build_storm_events(ds, surge_model, demo=True)
+
+    def _skill_view(self) -> pn.Column:
+        wl, src = self.wl_select, self.source_select
+        return pn.Column(
+            pn.Row(wl, src),
+            pn.Row(
+                pn.Column(
+                    self.map_metric,
+                    pn.pane.Markdown("*Click a station to build its time-series page.*", margin=(0, 10)),
+                    pn.bind(self._map, wl, src, self.map_metric),
+                ),
+                pn.Column(self.taylor_color, pn.bind(self._taylor, wl, src, self.taylor_color)),
+            ),
+            pn.bind(self._boxes, wl, src, self.box_metrics),
+        )
+
+    def _storm_tabs(self) -> list[tuple[str, pn.viewable.Viewable]]:
+        if self.storm_events is None:
+            return [(
+                "Storm events",
+                pn.pane.Markdown(f"Storm-event dashboard unavailable: {self.storm_events_error}"),
+            )]
+        return [("Storm events", self.storm_events.dashboard)]
 
 
 # ── storm-surge event dashboards ─────────────────────────────────────────────
@@ -983,7 +1051,10 @@ class StormEventsDashboard:
         ds: xr.Dataset,
         model: str = DEFAULT_SURGE_MODEL,
         archive: pathlib.Path = STORM_TRACKS_ARCHIVE,
+        demo: bool = False,
     ):
+        # demo: no threshold/mesh widgets; fixed min surge peak and the max elevation mesh always on
+        self.demo = demo
         self.ds = ds
         self.models = available_surge_models(ds)
         self.model = _pick(self.models, model)
@@ -997,16 +1068,22 @@ class StormEventsDashboard:
         self.tracks, self.spans = self.catalogue.tracks, self.catalogue.spans
         self._mesh_cache: dict[int, gv.Image | None] = {}  # last rendered storm only
 
-        self.show_mesh = pn.widgets.Checkbox(name="Model max water level (mesh)", value=False, margin=(28, 10, 0, 10))
-        self.surge_threshold = pn.widgets.FloatInput(
-            name="Min observed surge peak (m)", value=STORM_SURGE_THRESHOLD, start=0, step=0.1, width=200,
-        )
-        self.apply_threshold = pn.widgets.Button(name="Apply", button_type="primary", width=80)
+        threshold = DEMO_SURGE_THRESHOLD if demo else STORM_SURGE_THRESHOLD
+        controls = []
+        if not demo:
+            self.show_mesh = pn.widgets.Checkbox(
+                name="Model max water level (mesh)", value=False, margin=(28, 10, 0, 10),
+            )
+            self.surge_threshold = pn.widgets.FloatInput(
+                name="Min observed surge peak (m)", value=threshold, start=0, step=0.1, width=200,
+            )
+            self.apply_threshold = pn.widgets.Button(name="Apply", button_type="primary", width=80)
+            controls = [self.surge_threshold, self.apply_threshold, self.show_mesh]
         self.threshold_status = pn.pane.Markdown("", margin=(20, 10, 0, 10))
-        selected = self.catalogue.select(self.surge_threshold.value)
+        selected = self.catalogue.select(threshold)
         options = storm_options(selected)
-        self.threshold_status.object = threshold_message(len(options), self.surge_threshold.value)
-        log_storms(selected, self.model, self.surge_threshold.value)
+        self.threshold_status.object = threshold_message(len(options), threshold)
+        log_storms(selected, self.model, threshold)
         self.storm_select = pn.widgets.Select(
             name="Storm", options=options, value=self._default_storm(options), width=420,
         )
@@ -1014,7 +1091,8 @@ class StormEventsDashboard:
             self._empty_timeseries(self.storm_select.value), margin=0, linked_axes=False,
         )
         self.storm_select.param.watch(self._on_storm_change, "value")
-        self.apply_threshold.on_click(self._on_apply_threshold)
+        if not demo:
+            self.apply_threshold.on_click(self._on_apply_threshold)
 
         storm_stream = hv.streams.Params(
             parameterized=self.storm_select,
@@ -1022,20 +1100,19 @@ class StormEventsDashboard:
             rename={"value": "storm_idx"},
             linked=True,
         )
-        mesh_stream = hv.streams.Params(
-            parameterized=self.show_mesh, parameters=["value"], rename={"value": "show_mesh"}, linked=True,
-        )
-        storm_map = hv.DynamicMap(self._map_view, streams=[storm_stream, mesh_stream])
+        streams = [storm_stream]
+        if not demo:
+            streams.append(hv.streams.Params(
+                parameterized=self.show_mesh, parameters=["value"], rename={"value": "show_mesh"}, linked=True,
+            ))
+        storm_map = hv.DynamicMap(self._map_view, streams=streams)
         storm_range = hv.streams.RangeXY(source=storm_map)
         self.map_selector = StationMapSelector(
             self._show_station, viewport=storm_range, source=storm_map,
         )
         twl_scatter = hv.DynamicMap(self._twl_scatter_view, streams=[storm_stream])
         self.dashboard = pn.Column(
-            pn.Row(
-                self.storm_select, self.surge_threshold, self.apply_threshold, self.show_mesh,
-                self.threshold_status,
-            ),
+            pn.Row(self.storm_select, *controls, self.threshold_status),
             pn.pane.Markdown(
                 "*Storms span the coverage of all models; each storm uses the preferred model when it covers "
                 "the track, otherwise the model with the most data. Click a nearby station to show its TWL "
@@ -1118,6 +1195,7 @@ class StormEventsDashboard:
             f"{self._storm_label(storm)} [{self.catalogue.storm_model(storm_idx)}] - {len(stations)} nearby stations, "
             f"{int(stations.has_peak.sum())} with a surge peak (hollow: none)"
         )
+        show_mesh = show_mesh or self.demo
         mesh = self._max_elevation_image(storm_idx) if show_mesh else None
         if show_mesh:
             title += " - no max elevation file" if mesh is None else " - model max elevation"

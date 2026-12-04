@@ -110,6 +110,8 @@ DEFAULT_BOX_METRICS = [
 # Taylor marker colouring: categorical "ocean" (as in the notebook) or any Taylor metric
 TAYLOR_COLOR_OPTIONS = ("ocean", *TAYLOR_METRICS)
 CMAP_CONTINUOUS = "rainbow4"
+# metrics where high is good: reversed colormap on the skill map (both dashboards)
+INVERTED_CMAP_METRICS = ("cc",)
 CMAP_CATEGORICAL = "glasbey"
 MAP_SIZE = {"width": 1000, "height": 600}
 TAYLOR_SIZE = {"width": 600, "height": 600}
@@ -125,6 +127,25 @@ BOXPLOT_YLIMS = {
     "vd": (-0.1, 0.1),
 }
 HEADER_BACKGROUND = "#007BFF"
+
+# ── demo dashboard (skill-ioc dashboard-demo) ─────────────────────────────────
+# metric -> full name, in display order; the demo shows only these (map selector + boxplots)
+DEMO_METRIC_NAMES = {
+    "cc": "Correlation coefficient",
+    "kge": "Kling-Gupta efficiency",
+    "mse": "Mean squared error (m²)",
+    "mb": "Mean bias (m)",
+    "rmsd": "Root mean square deviation (m)",
+    "error_q99": "Error, quantile 99 (m)",
+}
+DEMO_BOX_OPTS = dict(BOXPLOT_OPTS, width=200)  # titles wrap at 16 characters
+DEMO_BOX_YLIMS = {**BOXPLOT_YLIMS, "error_q99": (-0.5, 0.5)}
+DEMO_PORT = DEFAULT_PORT + 1  # next to the core dashboard, so both can run side by side
+DEMO_TITLE = "Seareport Model Skill"
+DEMO_WL_TYPE = "twl"
+DEMO_SOURCE = "r1205-elev"  # store source name; plain "r1205" matches nothing and falls back to the first model
+DEMO_MAP_METRIC = "rmsd"
+DEMO_SURGE_THRESHOLD = 1.0  # m; fixed min observed surge peak of the demo's Storm events tab
 
 # ── storm-surge dashboard plotting ────────────────────────────────────────────
 SURGE_BORDER = dict(left=80, right=10)
@@ -158,7 +179,7 @@ STORM_TS_SIZE = dict(frame_width=600, frame_height=330)
 STORM_SCATTER_SIZE = dict(frame_width=550, frame_height=330)
 MAX_ELEVATION_CMAP = "rainbow4"
 MAX_ELEVATION_OPTS = dict(
-    cmap=MAX_ELEVATION_CMAP, cnorm="eq_hist", alpha=0.7, colorbar=True, colorbar_position="bottom",
+    cmap=MAX_ELEVATION_CMAP, alpha=0.7, colorbar=True, colorbar_position="bottom",
     clabel="model max elevation (m)", tools=["hover"],
 )
 # NaN pixels (dry / outside the mesh) show no tooltip; NaN never reaches a custom formatter

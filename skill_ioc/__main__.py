@@ -8,6 +8,7 @@ main_app = App(name="skill-ioc", help="Tide/surge skill assessment against IOC t
 main_app.command("skill_ioc._cli:cli_assess", name="assess")
 main_app.command("skill_ioc._cli:cli_page", name="page")
 main_app.command("skill_ioc._cli:cli_dashboard", name="dashboard")
+main_app.command("skill_ioc._cli:cli_dashboard_demo", name="dashboard-demo")
 
 
 def main() -> None:

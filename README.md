@@ -22,6 +22,7 @@ Tide/surge skill assessment against IOC tide gauges
 
 * [`assess`](#skill-ioc-assess): Assess stations against obs: write one HTML page each and upsert the stats store.
 * [`dashboard`](#skill-ioc-dashboard): Serve the interactive skill dashboard (map, boxplots, Taylor diagram) from the stats store.
+* [`dashboard-demo`](#skill-ioc-dashboard-demo): Serve the simplified skill dashboard for management demos (two tabs).
 * [`page`](#skill-ioc-page): Build the HTML page of one station for a chosen set of models (no stats store update).
 
 #### skill-ioc assess
@@ -121,16 +122,50 @@ on a network you trust.
 
 * `--stats-store PATH`: Zarr store written by ``skill-ioc assess``. *[default: stats.zarr]*
 * `--wl-type STR`: Initial water level: ``twl``, ``tide`` or ``surge``. *[default: tide]*
-* `--model STR`: Initial model / source (falls back to the first available one). *[default: r1201]*
+* `--model STR`: Initial model / source (falls back to the first available one). *[default: r1205]*
 * `--start STR`: *[default: 2020-01-08]*
 * `--end STR`: *[default: 2021-03-31]*
 * `--html-dir PATH`: Where on-demand pages are written (and served from, under ``/html/``). *[default: html]*
 * `--fes-dir PATH`: FES2022 directory passed to the on-demand page builds (see ``assess``). *[default: .]*
 * `--surge-model STR`: Initial model of the storm-surge tabs; a widget per tab lets you switch
     between all models with surge extremes in the store (e.g. ``r1201-elev``,
-    ``r1205-elev``). *[default: r1201-elev]*
+    ``r1205-elev``). *[default: r1205-elev]*
 * `--address STR`: Interface to bind. *[default: localhost]*
 * `--port INT`: Port to serve on. *[default: 5006]*
+* `--show, --no-show`: Open a browser tab. Use ``--no-show`` on a remote machine. *[default: True]*
+* `--allow-websocket-origin STR..., --empty-allow-websocket-origin`: Extra ``host:port`` origins allowed to connect (e.g. when behind a proxy). *[default: []]*
+
+#### skill-ioc dashboard-demo
+
+```console
+skill-ioc dashboard-demo [OPTIONS]
+```
+
+Serve the simplified skill dashboard for management demos (two tabs).
+
+Skill assessment: station map, Taylor diagram and one boxplot per headline metric
+(correlation coefficient, KGE, MSE, mean bias, RMSD, error quantile 99), titled with
+their full names. Storm events: the same tab as ``skill-ioc dashboard``, with the
+model max water level mesh always on and a fixed 1 m minimum observed surge peak
+(no threshold or mesh widgets). The storm-surge extremes and model-vs-obs error tabs
+are left out. ``skill-ioc dashboard`` is unchanged.
+
+The server has no authentication, and anyone who can reach it can trigger page
+builds (CPU heavy). It binds to localhost by default; only change ``--address``
+on a network you trust.
+
+**Parameters**:
+
+* `--stats-store PATH`: Zarr store written by ``skill-ioc assess``. *[default: stats.zarr]*
+* `--wl-type STR`: Initial water level: ``twl``, ``tide`` or ``surge``. *[default: twl]*
+* `--model STR`: Initial model / source (falls back to the first available one). *[default: r1205-elev]*
+* `--start STR`: *[default: 2020-01-08]*
+* `--end STR`: *[default: 2021-03-31]*
+* `--html-dir PATH`: Where on-demand pages are written (and served from, under ``/html/``). *[default: html]*
+* `--fes-dir PATH`: FES2022 directory passed to the on-demand page builds (see ``assess``). *[default: .]*
+* `--surge-model STR`: Preferred model of the Storm events tab. *[default: r1205-elev]*
+* `--address STR`: Interface to bind. *[default: localhost]*
+* `--port INT`: Port to serve on (the core dashboard uses 5006, so both can run together). *[default: 5007]*
 * `--show, --no-show`: Open a browser tab. Use ``--no-show`` on a remote machine. *[default: True]*
 * `--allow-websocket-origin STR..., --empty-allow-websocket-origin`: Extra ``host:port`` origins allowed to connect (e.g. when behind a proxy). *[default: []]*
 

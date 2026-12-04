@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import pathlib
+import textwrap
 
 import holoviews as hv
 import hvplot.pandas  # noqa: F401
@@ -19,6 +20,7 @@ from ._constants import COLOR_OBS
 from ._constants import CONSTITUENTS
 from ._constants import FES_DIR
 from ._constants import FES_MODEL
+from ._constants import INVERTED_CMAP_METRICS
 from ._constants import MAP_SIZE
 from ._constants import MODEL_COLORS
 from ._constants import MODELS_DIR
@@ -302,12 +304,15 @@ def _no_data(what: str):
     return hv.Div(f"<i>no data: {what}</i>")
 
 
-def plot_metric_map(df: pd.DataFrame, metric: str, title: str | None = None):
+def plot_metric_map(df: pd.DataFrame, metric: str, title: str | None = None, label: str | None = None):
     """One metric per station on a tile map; colour limits = 2-98th percentile.
 
     ``df`` is the output of :func:`skill_ioc._stats.stats_to_geodataframe`
-    (one row per station, metrics as columns).
+    (one row per station, metrics as columns); ``label`` replaces the metric name in the
+    colorbar and hover.
     """
+    label = label or metric
+    cmap = f"{CMAP_CONTINUOUS}_r" if metric in INVERTED_CMAP_METRICS else CMAP_CONTINUOUS
     if metric not in df.columns or df[metric].notna().sum() == 0:
         return _no_data(f"'{metric}' for this selection")
     d = df.dropna(subset=[metric])
@@ -320,28 +325,36 @@ def plot_metric_map(df: pd.DataFrame, metric: str, title: str | None = None):
         kdims=[hv.Dimension("x", label="Longitude"), hv.Dimension("y", label="Latitude")],
         vdims=[metric, "station", "location", "ocean"],
     ).opts(
-        color=metric, cmap=CMAP_CONTINUOUS, clim=(float(lo), float(hi)), colorbar=True, clabel=metric,
+        color=metric, cmap=cmap, clim=(float(lo), float(hi)), colorbar=True, clabel=label,
         size=10, line_color="k", tools=["pan", "wheel_zoom", "hover", "tap"],
         active_tools=["pan", "wheel_zoom", "tap"],
-        hover_tooltips=[("station", "@station"), ("location", "@location"), ("ocean", "@ocean"), (metric, f"@{metric}")],
+        hover_tooltips=[("station", "@station"), ("location", "@location"), ("ocean", "@ocean"), (label, f"@{metric}")],
     )
     return (hv.element.tiles.OSM() * points).opts(
-        title=title or f"{metric} - {len(d)} stations", data_aspect=1, **MAP_SIZE,
+        title=title or f"{label} - {len(d)} stations", data_aspect=1, **MAP_SIZE,
     )
 
 
-def plot_metric_boxes(df: pd.DataFrame, metrics: list[str]):
-    """One boxplot per metric (title carries the median); metrics without data are skipped."""
+def plot_metric_boxes(
+    df: pd.DataFrame, metrics: list[str], names: dict[str, str] | None = None,
+    box_opts: dict | None = None, ylims: dict[str, tuple[float, float]] | None = None,
+):
+    """One boxplot per metric (title carries the median); metrics without data are skipped.
+
+    ``names`` maps a metric to the full name used in its title; ``box_opts`` and ``ylims``
+    replace ``BOXPLOT_OPTS`` and ``BOXPLOT_YLIMS``.
+    """
     plots = []
     for m in metrics:
         if m not in df.columns or df[m].notna().sum() == 0:
             continue
-        title = f"{m}\nmedian:{df[m].median():.3f}"
-        ylim = BOXPLOT_YLIMS.get(m)
+        name = textwrap.fill(names[m], 16) if names and m in names else m
+        title = f"{name}\nmedian:{df[m].median():.3f}"
+        ylim = (ylims or BOXPLOT_YLIMS).get(m)
         if m.startswith(("R1_", "R3_")):
             ylim = (0, 1) if "_abs_" in m else (-1, 1)
         opts = dict(title=title, **({"ylim": ylim} if ylim is not None else {}))
-        plots.append(df.hvplot.box(y=m, **BOXPLOT_OPTS).opts(**opts))
+        plots.append(df.hvplot.box(y=m, **(box_opts or BOXPLOT_OPTS)).opts(**opts))
     if not plots:
         return _no_data("none of the selected metrics for this selection")
     ncols = len(metrics)
