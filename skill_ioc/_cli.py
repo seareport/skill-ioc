@@ -24,6 +24,8 @@ from ._constants import DEMO_TITLE
 from ._constants import DEMO_WL_TYPE
 from ._constants import FES_DIR
 from ._constants import HTML_DIR
+from ._constants import ASSETS_DIR
+from ._constants import ASSETS_URL_PREFIX
 from ._constants import HTML_URL_PREFIX
 from ._constants import META_CSV
 from ._constants import STATS_STORE
@@ -241,7 +243,8 @@ def cli_dashboard_demo(
     their full names. Storm events: the same tab as ``skill-ioc dashboard``, with the
     model max water level mesh always on and a fixed 1 m minimum observed surge peak
     (no threshold or mesh widgets). The storm-surge extremes and model-vs-obs error tabs
-    are left out. ``skill-ioc dashboard`` is unchanged.
+    are left out. An "About the model" header button opens, from every tab, a
+    short model description next to a globe image linking to the interactive SeaReport globe. ``skill-ioc dashboard`` is unchanged.
 
     The server has no authentication, and anyone who can reach it can trigger page
     builds (CPU heavy). It binds to localhost by default; only change ``--address``
@@ -300,7 +303,7 @@ def _serve(
 
     pn.serve(
         app,
-        static_dirs={HTML_URL_PREFIX: str(html_dir.resolve())},
+        static_dirs={HTML_URL_PREFIX: str(html_dir.resolve()), ASSETS_URL_PREFIX: str(ASSETS_DIR)},
         address=address,
         port=port,
         show=show,

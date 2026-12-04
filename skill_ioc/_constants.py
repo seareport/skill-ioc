@@ -28,6 +28,7 @@ STORM_TRACKS_URL = "https://zenodo.org/api/records/24130859/files/storm_tracks.z
 CDS_STATION_DISTANCE_DEG = 10.0
 IBTRACS_STATION_DISTANCE_DEG = 5.0
 DEFAULT_MODELS = ["r1201-elev", "r1205-elev"]
+DEFAULT_TS_MODELS = ["r1205-elev"]  # demo dashboard: the station time-series pages carry this single run
 DEFAULT_START = "2020-01-08"
 DEFAULT_END = "2021-03-31"
 RESAMPLE_DETIDE = 20  # harmonic analysis sampling interval, fed to detide.resample
@@ -146,6 +147,72 @@ DEMO_WL_TYPE = "twl"
 DEMO_SOURCE = "r1205-elev"  # store source name; plain "r1205" matches nothing and falls back to the first model
 DEMO_MAP_METRIC = "rmsd"
 DEMO_SURGE_THRESHOLD = 1.0  # m; fixed min observed surge peak of the demo's Storm events tab
+DEMO_INFO_BUTTON = "About the model"
+ASSETS_DIR = pathlib.Path(__file__).parent / "assets"
+ASSETS_URL_PREFIX = "assets"  # the dashboards serve ASSETS_DIR under /<prefix>/
+DEMO_INFO_IMAGE = f"{ASSETS_URL_PREFIX}/seareport_globe.png"  # left of the pop-up
+DEMO_GLOBE_URL = "https://tomsail.github.io/the.earth.seareport/"
+# The Material dialog surface is capped at 560 px; while the modal body carries WIDE_MODAL_CLASS
+# (info pop-up) it takes 80% of the window instead. Station dialogs keep the default size.
+WIDE_MODAL_CLASS = "wide-modal"
+WIDE_MODAL_CSS = f"""
+.mdc-dialog__surface:has(.{WIDE_MODAL_CLASS}) {{ width: 80vw; max-width: 80vw !important; }}
+.mdc-dialog__surface:has(.{WIDE_MODAL_CLASS}) .pn-modal-content {{ width: 100% !important; }}
+"""
+# image and text share the pop-up and stack on narrow screens
+DEMO_INFO_LAYOUT = """
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+<a href="{globe_url}" target="_blank" rel="noopener" style="flex:1 1 280px;max-width:640px">
+<img src="{image}" alt="SeaReport interactive globe" style="width:100%;height:auto;display:block">
+</a>
+<div style="flex:2 1 360px;min-width:0">{text}</div>
+</div>
+"""
+# shared with management: keep it short; {n_stations}, {start}, {end}, {globe_url} are filled at runtime
+DEMO_INFO_HTML = """
+<h2>SeaReport global model</h2>
+<p>SeaReport is a global 3D baroclinic ocean model developed by the JRC E.1 Floods team
+(Disaster Risk Management Unit). It is the backbone of the JRC global storm-surge early warning
+(total water level) chain.</p>
+<ul>
+<li>Solver: <a href="https://schism-dev.github.io/schism/master/index.html" target="_blank" rel="noopener">SCHISM</a>,
+developed by Y. J. Zhang at <a href="https://www.vims.edu/ccrm/" target="_blank" rel="noopener">VIMS</a>,
+with monthly technical meetings with VIMS and NOAA OCS.</li>
+<li>Mesh: global unstructured grid down to the coastline, about 11 million nodes, 33 vertical levels.</li>
+<li>Forcing: ECMWF IFS HRES operational forecasts (MARS archive, ~9 km), hourly wind, pressure,
+air temperature and humidity, radiation and precipitation.</li>
+<li>Version shown: <code>r12</code> (runs r1201, r1205). It adds full tidal self-attraction and loading,
+developed at JRC and contributed to SCHISM.</li>
+<li>Skill: model against {n_stations} IOC tide gauges (cleaned with
+<a href="https://github.com/oceanmodeling/ioc_cleanup" target="_blank" rel="noopener">ioc_cleanup</a>),
+{start} to {end}.</li>
+</ul>
+<p><b>Interactive globe:</b> explore the model's water levels and temperatures (qualitative) on
+<a href="{globe_url}" target="_blank" rel="noopener">the.earth.seareport</a>.</p>
+<h3>EuroHPC</h3>
+<p>The model runs on <a href="https://eurohpcsupport.eu/supported-project/seareport/" target="_blank" rel="noopener">EuroHPC</a>
+supercomputers: MeluXina (LuxProvide, Regular Access, 160,000 node-hours) and MareNostrum 5
+(BSC, Extreme Scale Access, 240,000 node-hours). About 0.5 h of wall-clock time per simulated day
+on 6,000-10,000 cores. SeaReport received the Best EuroHPC User 2026 award (EuroHPC User Days, Dublin).</p>
+<h3>Acknowledgements</h3>
+<ul>
+<li><a href="https://github.com/oceanmodeling" target="_blank" rel="noopener">oceanmodeling GitHub community</a></li>
+<li><a href="https://schism-dev.github.io/schism/master/index.html" target="_blank" rel="noopener">SCHISM</a> community</li>
+<li><a href="https://www.luxprovide.lu/" target="_blank" rel="noopener">LuxProvide</a> and
+<a href="https://bsc.es" target="_blank" rel="noopener">BSC</a> for the MeluXina and MareNostrum 5 EuroHPC facilities</li>
+<li><a href="https://epicure-hpc.eu/2026/02/28/advancing-global-coastal-risk-modelling-through-reproducible-hpc-workflows-with-epicure/" target="_blank" rel="noopener">EPICURE</a> support team</li>
+</ul>
+<h3>Articles and publications</h3>
+<ul>
+<li><a href="https://eurohpcsupport.eu/supported-project/seareport/" target="_blank" rel="noopener">EuroHPC</a> project page</li>
+<li><a href="https://epicure-hpc.eu/2026/02/28/advancing-global-coastal-risk-modelling-through-reproducible-hpc-workflows-with-epicure/" target="_blank" rel="noopener">EPICURE</a> blog post</li>
+<li><a href="https://www.eurohpc-ju.europa.eu/eurohpc-user-days-2026-awards-celebrating-innovative-supercomputing-solutions-todays-challenges-2026-09-23_en" target="_blank" rel="noopener">EuroHPC User Days 2026 awards</a></li>
+<li><a href="https://hdl.handle.net/20.500.11970/114351" target="_blank" rel="noopener">TELEMAC User Conference 2024</a></li>
+<li><a href="https://www.waveworkshop.org/conferences/2025/Presentations/CC1_ThomasSailor_1330_JRC_seareport-STOFS2D-intercomparison_wave_workshop_thomas_saillour_v7.pdf" target="_blank" rel="noopener">Waveworkshop 2025</a></li>
+<li><a href="https://doi.org/10.5194/egusphere-egu26-7777" target="_blank" rel="noopener">EGU 2026</a></li>
+</ul>
+<p><i>Disclaimer: SeaReport is under active development. The results shown are preliminary.</i></p>
+"""
 
 # ── storm-surge dashboard plotting ────────────────────────────────────────────
 SURGE_BORDER = dict(left=80, right=10)

@@ -148,7 +148,8 @@ Skill assessment: station map, Taylor diagram and one boxplot per headline metri
 their full names. Storm events: the same tab as ``skill-ioc dashboard``, with the
 model max water level mesh always on and a fixed 1 m minimum observed surge peak
 (no threshold or mesh widgets). The storm-surge extremes and model-vs-obs error tabs
-are left out. ``skill-ioc dashboard`` is unchanged.
+are left out. An "About the model" header button opens, from every tab, a
+short model description next to a globe image linking to the interactive SeaReport globe. ``skill-ioc dashboard`` is unchanged.
 
 The server has no authentication, and anyone who can reach it can trigger page
 builds (CPU heavy). It binds to localhost by default; only change ``--address``

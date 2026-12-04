@@ -80,6 +80,13 @@ from ._constants import COLOR_OBS
 from ._constants import DEFAULT_BOX_METRICS
 from ._constants import DEMO_BOX_OPTS
 from ._constants import DEMO_BOX_YLIMS
+from ._constants import DEMO_GLOBE_URL
+from ._constants import DEMO_INFO_BUTTON
+from ._constants import DEMO_INFO_HTML
+from ._constants import DEMO_INFO_IMAGE
+from ._constants import DEMO_INFO_LAYOUT
+from ._constants import WIDE_MODAL_CLASS
+from ._constants import WIDE_MODAL_CSS
 from ._constants import DEMO_MAP_METRIC
 from ._constants import DEMO_METRIC_NAMES
 from ._constants import DEMO_TITLE
@@ -90,6 +97,7 @@ from ._constants import DEFAULT_MODELS
 from ._constants import DEFAULT_SOURCE
 from ._constants import DEFAULT_START
 from ._constants import DEFAULT_SURGE_MODEL
+from ._constants import DEFAULT_TS_MODELS
 from ._constants import DEFAULT_WL_TYPE
 from ._constants import FES_DIR
 from ._constants import HTML_DIR
@@ -144,6 +152,7 @@ class SkillDashboard(param.Parameterized):
     title = "Skill dashboard"
     metric_names: dict[str, str] = {}  # metric -> full name shown in map and boxplot titles
     box_kwargs: dict = {}  # extra plot_metric_boxes arguments
+    ts_models: list[str] | None = None  # restrict the station time-series pages to these models
 
     def __init__(
         self,
@@ -320,6 +329,8 @@ class SkillDashboard(param.Parameterized):
         row = self.ds[["location", "country", "lon", "lat"]].sel(station=station)
         title = f"{row['location'].item()} ({station})"
         models = available_models(station)
+        if self.ts_models is not None:
+            models = [m for m in self.ts_models if m in models]
         if not models:
             self._show_modal(
                 pn.pane.Markdown(f"### {html.escape(title)}\n\nNo model time series found for this station."),
@@ -383,9 +394,14 @@ class SkillDashboard(param.Parameterized):
             picker, pn.Row(build, cancel), busy, status,
         )
 
-    def _show_modal(self, *objects) -> None:
+    def _show_modal(self, *objects, width: int | None = 460) -> None:
         # The template only renders modal roots that exist when the page is served,
         # so the modal holds one persistent container whose *contents* we swap.
+        # width=None stretches over the modal box (80% of the window).
+        if width is None:
+            self._modal_body.param.update(sizing_mode="stretch_width", width=None, css_classes=[WIDE_MODAL_CLASS])
+        else:
+            self._modal_body.param.update(sizing_mode="fixed", width=width, css_classes=[])
         self._modal_body[:] = list(objects)
         self.dashboard.open_modal()
 
@@ -463,10 +479,15 @@ class SkillDashboard(param.Parameterized):
             tabs.extend([("Storm surge extremes", message), ("Model vs obs errors", message)])
         return tabs
 
+    def _header(self) -> list[pn.viewable.Viewable]:
+        return []
+
     def _build_template(self) -> pn.template.MaterialTemplate:
         return pn.template.MaterialTemplate(
             title=self.title,
             header_background=HEADER_BACKGROUND,
+            header=self._header(),
+            raw_css=[WIDE_MODAL_CSS],
             modal=[self._modal_body],
             main=pn.Tabs(("Skill assessment", self._skill_view()), *self._storm_tabs()),
         )
@@ -478,6 +499,7 @@ class DemoSkillDashboard(SkillDashboard):
     title = DEMO_TITLE
     metric_names = DEMO_METRIC_NAMES
     box_kwargs = dict(box_opts=DEMO_BOX_OPTS, ylims=DEMO_BOX_YLIMS)
+    ts_models = DEFAULT_TS_MODELS
 
     def _refresh_metric_options(self) -> None:
         wl, src = self.wl_select.value, self.source_select.value
@@ -492,6 +514,21 @@ class DemoSkillDashboard(SkillDashboard):
 
     def _build_storm_views(self, ds: xr.Dataset, surge_model: str) -> None:
         self._build_storm_events(ds, surge_model, demo=True)
+
+    def _info_html(self) -> str:
+        text = DEMO_INFO_HTML.format(
+            n_stations=self.ds.sizes["station"], start=self.start, end=self.end, globe_url=DEMO_GLOBE_URL,
+        )
+        return DEMO_INFO_LAYOUT.format(globe_url=DEMO_GLOBE_URL, image=DEMO_INFO_IMAGE, text=text)
+
+    def _show_info(self, _=None) -> None:
+        self._show_modal(pn.pane.HTML(self._info_html(), sizing_mode="stretch_width"), width=None)
+
+    def _header(self) -> list[pn.viewable.Viewable]:
+        # in the header so it is reachable from every tab; reuses the station dialog's modal
+        button = pn.widgets.Button(name=DEMO_INFO_BUTTON, icon="info-circle", button_type="light", width=170)
+        button.on_click(self._show_info)
+        return [button]
 
     def _skill_view(self) -> pn.Column:
         wl, src = self.wl_select, self.source_select
