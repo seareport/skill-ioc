@@ -528,10 +528,18 @@ def stats_to_geodataframe(
 
 
 def stats_to_taylor(
-    da: xr.DataArray,
+    da: xr.DataArray | xr.Dataset,
 ) -> pd.DataFrame:
-    """Station x Taylor-metric frame from ``ds.sel(wl_type=..., source=...)["value"]``."""
-    ds = da
-    metrics = [m for m in TAYLOR_METRICS if m in set(ds.metric.values)]
-    df = ds.sel(metric=metrics).to_dataset(dim="metric").to_dataframe().reset_index()
+    """Station x diagram-metric frame from ``ds.sel(wl_type=..., source=...)``."""
+    if isinstance(da, xr.Dataset):
+        val = da["value"]
+        n_samples = da["n_samples"] if "n_samples" in da else None
+    else:
+        val = da
+        n_samples = None
+    metrics = [m for m in TAYLOR_METRICS if m in set(val.metric.values)]
+    ds = val.sel(metric=metrics).to_dataset(dim="metric")
+    if n_samples is not None:
+        ds["n_samples"] = n_samples
+    df = ds.to_dataframe().reset_index()
     return df.reset_index(drop=True)

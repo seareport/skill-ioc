@@ -125,9 +125,10 @@ def cli_page(
     fes_dir: pathlib.Path = FES_DIR,
 ) -> None:
     """
-    Build the HTML page of one station for a chosen set of models (no stats store update).
+    Build the HTML page of one station for a chosen set of models (no stats).
 
-    Same figure as ``skill-ioc assess``; the file is named after the station, models and
+    Same time-series and tidal-amplitude tabs as ``skill-ioc assess`` without the
+    seastats / harmonic stats boxes; the file is named after the station, models and
     window so it never overwrites the ``assess`` pages. This is what the dashboard
     runs when a map point is confirmed. The last line printed is the output path.
 

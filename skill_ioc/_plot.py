@@ -365,7 +365,14 @@ def plot_metric_boxes(
 
 
 def build_figure(
-    station, models, start, end, const, average: bool = False, fes_dir: pathlib.Path = FES_DIR,
+    station,
+    models,
+    start,
+    end,
+    const,
+    average: bool = False,
+    fes_dir: pathlib.Path = FES_DIR,
+    include_stats: bool = True,
 ):
     meta = station_meta(station).iloc[0]
     location = meta.location
@@ -452,23 +459,6 @@ def build_figure(
     rel_amp_plot = plot_relative_amplitudes(obs_const, fes_const, model_const, var="amplitude")
     rel_phase_plot = plot_relative_amplitudes(obs_const, fes_const, model_const, var="phase")
 
-    # ── seastats text boxes (one per time-series panel) ──────────────────
-    twl_div = stats_div("TWL", compute_ts_stats(obs, twl_sims), colors)
-    tide_div = stats_div("Tide only", compute_ts_stats(obs_tide, tide_sims), colors)
-    surge_div = stats_div("Surge only", compute_ts_stats(obs_surge, surge_sims), colors)
-
-    # All harmonic constants keyed by source, for the tidal metrics + export
-    all_constants = {"obs": obs_const, "FES": fes_const, **model_const}
-    tidal_stats, tidal_consts = compute_tidal_stats(station, all_constants)
-    harm_div = stats_div(
-        "Tide harmonics",
-        (
-            tidal_stats.pivot(index="metric", columns="source", values="value")
-            if not tidal_stats.empty else pd.DataFrame()
-        ),
-        colors,
-    )
-
     # ── Compose layout ───────────────────────────────────────────────────
     storm_note = pn.pane.Markdown(
         "*Grey bands show the full start–end span of tracks passing within 10° (CDS) or 5° "
@@ -477,12 +467,39 @@ def build_figure(
         "Hover over a band for its name and dates.*",
         margin=(0, 10),
     )
-    ts_col = pn.Column(
-        storm_note,
-        pn.Row(twl_plot, twl_div),
-        pn.Row(tide_plot, tide_div, harm_div),
-        pn.Row(surge_plot, surge_div),
-    )
+
+    if include_stats:
+        # ── seastats text boxes (one per time-series panel) ──────────────
+        twl_div = stats_div("TWL", compute_ts_stats(obs, twl_sims), colors)
+        tide_div = stats_div("Tide only", compute_ts_stats(obs_tide, tide_sims), colors)
+        surge_div = stats_div("Surge only", compute_ts_stats(obs_surge, surge_sims), colors)
+
+        # All harmonic constants keyed by source, for the tidal metrics + export
+        all_constants = {"obs": obs_const, "FES": fes_const, **model_const}
+        tidal_stats, tidal_consts = compute_tidal_stats(station, all_constants)
+        harm_div = stats_div(
+            "Tide harmonics",
+            (
+                tidal_stats.pivot(index="metric", columns="source", values="value")
+                if not tidal_stats.empty else pd.DataFrame()
+            ),
+            colors,
+        )
+        ts_col = pn.Column(
+            storm_note,
+            pn.Row(twl_plot, twl_div),
+            pn.Row(tide_plot, tide_div, harm_div),
+            pn.Row(surge_plot, surge_div),
+        )
+    else:
+        tidal_stats = pd.DataFrame()
+        tidal_consts = pd.DataFrame()
+        ts_col = pn.Column(
+            storm_note,
+            twl_plot,
+            tide_plot,
+            surge_plot,
+        )
 
     tidal_row = pn.Row(
         comp_amp_plot,
@@ -515,11 +532,14 @@ def export_station_page(
 ) -> pathlib.Path:
     """Build the per-station figure and save it as a static page; return its path.
 
-    Same figure as ``skill-ioc assess`` but nothing is written to the stats store.
+    Same time-series and tidal-amplitude tabs as ``skill-ioc assess`` without the
+    seastats / harmonic stats boxes, and nothing is written to the stats store.
     """
     # sorted so the same selection always gives the same file *and* the same colours
     models = sorted(models)
-    pane, *_ = build_figure(station, models, start, end, const=FULL, fes_dir=fes_dir)
+    pane, *_ = build_figure(
+        station, models, start, end, const=FULL, fes_dir=fes_dir, include_stats=False,
+    )
     html_dir.mkdir(parents=True, exist_ok=True)
     output = html_dir / station_page_name(station, models, start, end)
     # write next to the target then rename, so a reader never sees a half-written page

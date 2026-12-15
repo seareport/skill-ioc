@@ -10,6 +10,7 @@ requires-python = ">=3.13,<4"
 dependencies = [
     "detide @ git+https://github.com/oceanmodeling/detide.git",
     "ioc-cleanup @ git+https://github.com/oceanmodeling/ioc_cleanup.git",
+    "multimetricdiagram[bokeh] @ git+https://github.com/tomsail/multimetricdiagram.git",
     "seastats",
     "cyclopts",
     "pytmd",

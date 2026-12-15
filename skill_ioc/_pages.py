@@ -1,7 +1,7 @@
 """On-demand station pages for the dashboard.
 
-A page is the same static HTML that ``skill-ioc assess`` writes, built for a
-user-chosen set of models. The build is CPU heavy (harmonic analysis of obs and
+A page is the static HTML built for a user-chosen set of models (time-series and
+tidal-amplitude tabs, without the stats boxes). The build is CPU heavy (harmonic analysis of obs and
 every model), so it runs in a ``skill-ioc page`` subprocess:
 
 * the dashboard's event loop is never blocked and a crash cannot take it down;

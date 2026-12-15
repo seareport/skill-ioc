@@ -89,8 +89,10 @@ SURGE_EXTREME_QUANTILE = 0.95
 SURGE_EXTREME_CLUSTER = 24  # hours; notebook dashboard event matching
 TWL_EXTREME_WINDOW = 12  # hours either side of the observed surge peak
 WL_TYPES = ("twl", "tide", "surge")
-# Columns taylor.taylor_diagram() reads: radial/angular position + hover fields
-TAYLOR_METRICS = ("cc", "sim_std", "obs_std", "rmsd", "urmsd")
+# Columns skill_diagram() reads for Taylor and multimetric diagrams
+TAYLOR_METRICS = ("cc", "sim_std", "obs_std", "rmsd", "urmsd", "mb")
+DIAGRAM_TYPES = ("Taylor diagram", "Multimetric diagram")
+DEFAULT_DIAGRAM_TYPE = DIAGRAM_TYPES[0]
 
 # ── dashboard defaults ───────────────────────────────────────────────────────
 DEFAULT_PORT = 5006
@@ -347,8 +349,12 @@ SURGE_WIDGET_OPTS = dict(
     metric=dict(name="Variable", options=SURGE_METRICS, value="R1", width=200),
     window=dict(name="Median window (deg)", start=2, end=30, step=1, value=10, width=250),
 )
+# apply_ranges=False: VSpans emits pd.Timestamp extents that clash with Curve's np.datetime64
+# in Panel's link_axes when a storm starts before or ends after the time series; padding=(0, 0.1)
+# preserves hvplot's zero x-padding and 10% y-padding when bands are underlaid first.
 STORM_BAND_OPTS = dict(
     color="#d3d3d3", alpha=0.25, line_width=0, show_legend=False, tools=["hover"],
+    apply_ranges=False, padding=(0, 0.1),
     hover_tooltips=[
         ("Storm", "@name"),
         ("Start", "@start{%Y-%m-%d %H:%M} UTC"),

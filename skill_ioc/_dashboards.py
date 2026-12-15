@@ -5,10 +5,10 @@ Interaction model (one widget -> the plots it should affect, nothing more):
 ==========================  =================================================
 widget                      re-renders
 ==========================  =================================================
-water level, model          map + boxplots + Taylor (and the metric options)
+water level, model          map + boxplots + diagram (and the metric options)
 map metric (Select)         map only
 boxplot metrics (Multi)     boxplots only
-Taylor colouring (Select)   Taylor diagram only
+diagram type / colouring    diagram only
 storm model (Select)        all plots of its storm-surge tab (data redraw via
                             hv streams; the layout itself is never rebuilt)
 surge values (Select)       all plots + event table in both storm-surge tabs;
@@ -94,6 +94,7 @@ from ._constants import WIDE_MODAL_CSS
 from ._constants import DEMO_TITLE
 from ._constants import DEMO_TS_MODEL
 from ._constants import DEMO_SURGE_THRESHOLD
+from ._constants import DEFAULT_DIAGRAM_TYPE
 from ._constants import DEFAULT_END
 from ._constants import DEFAULT_MAP_METRIC
 from ._constants import DEFAULT_MODELS
@@ -101,6 +102,7 @@ from ._constants import DEFAULT_SOURCE
 from ._constants import DEFAULT_START
 from ._constants import DEFAULT_SURGE_MODEL
 from ._constants import DEFAULT_WL_TYPE
+from ._constants import DIAGRAM_TYPES
 from ._constants import FES_DIR
 from ._constants import HTML_DIR
 from ._constants import MAX_ELEVATION_CACHE
@@ -187,8 +189,11 @@ class SkillDashboard(param.Parameterized):
         )
         self.map_metric = pn.widgets.Select(name="Map metric", options=[], width=200)
         self.box_metrics = pn.widgets.MultiSelect(name="Boxplot metrics", options=[], size=16, width=200)
-        self.taylor_color = pn.widgets.Select(
-            name="Taylor colouring", options=list(TAYLOR_COLOR_OPTIONS), value="ocean", width=200,
+        self.diagram_type = pn.widgets.Select(
+            name="Diagram type", options=list(DIAGRAM_TYPES), value=DEFAULT_DIAGRAM_TYPE, width=200,
+        )
+        self.diagram_color = pn.widgets.Select(
+            name="Diagram colouring", options=list(TAYLOR_COLOR_OPTIONS), value="ocean", width=200,
         )
         self._refresh_metric_options()
 
@@ -256,7 +261,7 @@ class SkillDashboard(param.Parameterized):
                 return None
             sub = self.ds.sel(wl_type=wl_type, source=source)
             wide = stats_to_geodataframe(self.ds, wl_type=wl_type, source=source)
-            taylor_df = stats_to_taylor(sub["value"])
+            taylor_df = stats_to_taylor(sub)
             cols = [m for m in TAYLOR_METRICS if m in taylor_df.columns]
             taylor_df = taylor_df.dropna(subset=cols).reset_index(drop=True)
             self._cache[key] = (wide, taylor_df)
@@ -419,34 +424,30 @@ class SkillDashboard(param.Parameterized):
             return hv.Div("<i>no data</i>")
         return plot_metric_boxes(fr[0], list(metrics), names=self.metric_names, **self.box_kwargs)
 
-    def _taylor(self, wl_type: str, source: str, colouring: str):
+    def _diagram(self, wl_type: str, source: str, diagram_type: str, colouring: str):
         fr = self.frames(wl_type, source)
         if fr is None or fr[1].empty:
-            return hv.Div("<i>no Taylor data</i>")
+            return pn.pane.HTML("<i>no diagram data</i>")
         df = fr[1]
-        categorical = colouring == "ocean"
-        t = _taylor.taylor_hv(
+        fig = _taylor.skill_diagram(
             df,
-            cmap=CMAP_CATEGORICAL if categorical else CMAP_CONTINUOUS,
+            diagram=diagram_type,
             colouring=colouring,
-            colorbar=not categorical,
-            clabel=colouring,
+            title=f"{diagram_type} - {len(df)} stations - source: {source} - {wl_type}",
+            width=TAYLOR_SIZE["width"],
+            cmap_categorical=CMAP_CATEGORICAL,
+            cmap_continuous=CMAP_CONTINUOUS,
         )
-        if not categorical:
-            lo, hi = np.nanpercentile(df[colouring], [2, 98])
-            if hi > lo:
-                t = t.opts(hv.opts.Points(clim=(float(lo), float(hi))), backend="bokeh")
-        return t.opts(
-            **TAYLOR_SIZE,
-            title=f"Taylor diagram - {len(df)} stations - source: {source} - {wl_type}",
-        )
+        if fig is None:
+            return pn.pane.HTML("<i>no diagram data</i>")
+        return pn.pane.Bokeh(fig)
 
     # ── layout ───────────────────────────────────────────────────────────
     def _skill_view(self) -> pn.Column:
         wl, src = self.wl_select, self.source_select
         map_pane = pn.bind(self._map, wl, src, self.map_metric)
         box_pane = pn.bind(self._boxes, wl, src, self.box_metrics)
-        taylor_pane = pn.bind(self._taylor, wl, src, self.taylor_color)
+        diagram_pane = pn.bind(self._diagram, wl, src, self.diagram_type, self.diagram_color)
 
         return pn.Column(
             pn.Row(wl, src),
@@ -456,7 +457,10 @@ class SkillDashboard(param.Parameterized):
                     pn.pane.Markdown("*Click a station to build its time-series page.*", margin=(0, 10)),
                     map_pane,
                 ),
-                pn.Column(self.taylor_color, taylor_pane),
+                pn.Column(
+                    pn.Row(self.diagram_type, self.diagram_color),
+                    diagram_pane,
+                ),
             ),
             pn.Row(self.box_metrics, box_pane),
         )

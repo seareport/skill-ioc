@@ -23,7 +23,7 @@ Tide/surge skill assessment against IOC tide gauges
 * [`assess`](#skill-ioc-assess): Assess stations against obs: write one HTML page each and upsert the stats store.
 * [`dashboard`](#skill-ioc-dashboard): Serve the interactive skill dashboard (map, boxplots, Taylor diagram) from the stats store.
 * [`dashboard-demo`](#skill-ioc-dashboard-demo): Serve the extreme storm events dashboard for management demos.
-* [`page`](#skill-ioc-page): Build the HTML page of one station for a chosen set of models (no stats store update).
+* [`page`](#skill-ioc-page): Build the HTML page of one station for a chosen set of models (no stats).
 
 #### skill-ioc assess
 
@@ -78,9 +78,10 @@ and ``extreme_twl_model``.
 skill-ioc page [OPTIONS] STATION
 ```
 
-Build the HTML page of one station for a chosen set of models (no stats store update).
+Build the HTML page of one station for a chosen set of models (no stats).
 
-Same figure as ``skill-ioc assess``; the file is named after the station, models and
+Same time-series and tidal-amplitude tabs as ``skill-ioc assess`` without the
+seastats / harmonic stats boxes; the file is named after the station, models and
 window so it never overwrites the ``assess`` pages. This is what the dashboard
 runs when a map point is confirmed. The last line printed is the output path.
 

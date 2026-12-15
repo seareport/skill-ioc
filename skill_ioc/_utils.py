@@ -130,7 +130,7 @@ def station_page_name(station: str, models: list[str], start: str, end: str) -> 
     if len(tag) > 60:  # keep well under the 255-byte file-name limit
         tag = f"{len(models)}models-{hashlib.sha1(tag.encode()).hexdigest()[:10]}"
     compact = lambda d: re.sub(r"\D", "", str(d))  # noqa: E731 - 2020-01-08 -> 20200108
-    name = f"{station}_{tag}_{compact(start)}-{compact(end)}_tide_surge_storms_v2.html"
+    name = f"{station}_{tag}_{compact(start)}-{compact(end)}_tide_surge_storms_v3.html"
     return re.sub(r"[^A-Za-z0-9._-]+", "_", name)
 
 
