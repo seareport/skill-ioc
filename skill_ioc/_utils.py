@@ -13,11 +13,13 @@ import pandas as pd
 import panel as pn
 import shapely
 
+from ._constants import JSON_DIR
 from ._constants import META_CSV
 from ._constants import META_URL
 from ._constants import MODELS_DIR
-from ._constants import JSON_DIR
 from ._constants import OBS_DIR
+from ._constants import WORLD_OCEANS_GEOJSON
+from ._constants import WORLD_OCEANS_URL
 
 
 if not META_CSV.exists():
@@ -182,11 +184,10 @@ def sim_on_obs(sim, obs):
 
 
 @pn.cache
-def load_world_oceans():
+def load_world_oceans() -> gp.GeoDataFrame:
     """Maritime sector polygons; the GeoJSON ``name`` is renamed to ``sector`` here, once."""
-    df = gp.read_file(
-        "https://gist.githubusercontent.com/tomsail/2fa52d9667312b586e7d3baee123b57b/raw/f121bd446e7c276e7230fb9896e4d487d63a8cb1/world_maritime_sectors.json",
-    )
+    source = WORLD_OCEANS_GEOJSON if WORLD_OCEANS_GEOJSON.exists() else WORLD_OCEANS_URL
+    df = gp.read_file(source)
     return df.rename(columns={"name": "sector"})
 
 

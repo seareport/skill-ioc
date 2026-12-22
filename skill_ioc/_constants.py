@@ -140,6 +140,11 @@ DEMO_SURGE_THRESHOLD = 1.0  # m; fixed min observed surge peak of the demo's Sto
 DEMO_INFO_BUTTON = "About the model"
 ASSETS_DIR = pathlib.Path(__file__).parent / "assets"
 ASSETS_URL_PREFIX = "assets"  # the dashboards serve ASSETS_DIR under /<prefix>/
+WORLD_OCEANS_GEOJSON = ASSETS_DIR / "world_maritime_sectors.json"
+WORLD_OCEANS_URL = (
+    "https://gist.githubusercontent.com/tomsail/2fa52d9667312b586e7d3baee123b57b/"
+    "raw/f121bd446e7c276e7230fb9896e4d487d63a8cb1/world_maritime_sectors.json"
+)
 DEMO_INFO_IMAGE = f"{ASSETS_URL_PREFIX}/seareport_globe.png"  # left of the pop-up
 DEMO_GLOBE_URL = "https://tomsail.github.io/the.earth.seareport/"
 # The Material dialog surface is capped at 560 px; while the modal body carries WIDE_MODAL_CLASS
